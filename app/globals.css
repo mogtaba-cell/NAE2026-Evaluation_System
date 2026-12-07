@@ -1338,3 +1338,52 @@ h1,h2,h3{color:var(--deep)} h1{font-weight:800} h2,h3{font-weight:700}
 .pr-corr{border-top:1px solid var(--rule);padding:6px 0}
 @media (max-width:640px){.pr-c{grid-template-columns:minmax(0,1fr)}}
 .pr-c.pr-h{padding-top:0}
+
+/* ---------- navigation rail (wide screens) and drawer (small screens) ---------- */
+.side .logo{flex-direction:row;align-items:center;gap:10px}
+.side .logo .names{display:flex;flex-direction:column;gap:2px;min-width:0}
+.side .logo .mark{flex:none;width:40px;height:40px;border-radius:50%;background:var(--mist);color:var(--deep);display:grid;place-items:center;font-weight:800;font-size:17px;letter-spacing:-.02em}
+.side .nav a svg{flex:none}
+.rail-ind{display:none}
+.me-av{flex:none;width:36px;height:36px;border-radius:50%;background:var(--mist2);color:var(--deep)!important;display:grid;place-items:center;font-size:12px;font-weight:800;text-decoration:none!important;letter-spacing:.02em}
+.me-out{display:none}
+.rail-tip{display:none}
+@media (max-width:900px){
+  .side{transition:transform .32s cubic-bezier(.2,.8,.2,1),visibility .32s}
+  .side .nav a .nl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media (min-width:901px){
+  .app{grid-template-columns:88px minmax(0,1fr)}
+  .side{width:64px;margin:12px 0 12px 12px;height:calc(100vh - 24px);top:12px;border-radius:32px;padding:12px 0;gap:10px;align-items:center;overflow:visible;box-shadow:0 10px 30px rgba(21,48,45,.18)}
+  .side .logo{padding:0;justify-content:center}
+  .side .logo .names{display:none}
+  .side .nav{position:relative;width:100%;align-items:center;gap:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:6px 0;min-height:0;flex:1;-webkit-mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 14px),transparent)}
+  .side .nav::-webkit-scrollbar{display:none}
+  .side .nav-group{align-items:center;gap:2px;padding:6px 0;width:100%}
+  .side .nav-group+.nav-group::before{content:"";display:block;width:22px;height:1px;background:rgba(255,255,255,.16);margin:0 auto 7px}
+  .side .nav-group .gl{display:none}
+  .side .nav a{position:relative;z-index:1;width:40px;height:40px;padding:0;justify-content:center;border-radius:50%;color:var(--mist);transition:color .25s ease,background-color .2s ease,transform .2s ease}
+  .side .nav a:hover{background:rgba(255,255,255,.09);color:#fff}
+  .side .nav a:active{transform:scale(.92)}
+  .side .nav a.on,.side .nav a.on:hover{color:var(--deep);background:transparent}
+  .side .nav:not(.has-ind) a.on{background:var(--mist)}
+  .side .nav a .nl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .side .nav a:focus-visible{outline:2px solid var(--mist);outline-offset:2px}
+  .rail-ind{display:block;position:absolute;left:0;top:0;z-index:0;border-radius:50%;background:var(--mist);box-shadow:0 6px 16px rgba(0,0,0,.22);pointer-events:none;will-change:transform}
+  .rail-ind.ready{transition:transform .55s cubic-bezier(.34,1.36,.5,1),opacity .2s}
+  .side .grow{display:none}
+  .side .me{flex-direction:column;border-top:1px solid rgba(255,255,255,.16);padding:10px 0 0;gap:8px;width:40px}
+  .side .me .who,.side .me .me-links{display:none}
+  .me-av{width:40px;height:40px;transition:transform .2s ease,box-shadow .2s ease}
+  .me-av:hover{transform:scale(1.06);box-shadow:0 0 0 3px rgba(178,199,192,.35)}
+  .me-out{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:var(--mist);cursor:pointer;transition:background-color .2s,color .2s}
+  .me-out:hover{background:rgba(255,255,255,.09);color:#fff}
+  .rail-tip{display:flex;flex-direction:column;position:fixed;z-index:400;pointer-events:none;background:var(--deep2);color:#fff;padding:7px 11px;border-radius:10px;box-shadow:0 8px 20px rgba(21,48,45,.25);white-space:nowrap;opacity:0;transform:translate(-6px,-50%);transition:opacity .16s ease,transform .2s cubic-bezier(.2,.8,.2,1)}
+  .rail-tip.on{opacity:1;transform:translate(0,-50%)}
+  .rail-tip::before{content:"";position:absolute;left:-4px;top:50%;width:8px;height:8px;background:var(--deep2);transform:translateY(-50%) rotate(45deg);border-radius:1px}
+  .rail-tip b{font-size:12.5px;line-height:16px;font-weight:700}
+  .rail-tip span{font-size:11px;line-height:14px;color:var(--mist)}
+  .side .nav a:hover svg{transform:scale(1.06)}
+  .side .nav a svg{transition:transform .2s ease}
+}
+@media (prefers-reduced-motion:reduce){.rail-ind.ready,.rail-tip{transition:none!important}}

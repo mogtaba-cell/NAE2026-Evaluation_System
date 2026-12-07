@@ -1,9 +1,10 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { MetaProvider, ToastProvider, useMeta, Banner, Btn, Modal } from "@/components/ui";
 import { NAV } from "@/components/nav";
+import NavIcon, { iconFor } from "@/components/NavIcon";
 
 const ROLE_LABEL = { admin: "Administrator", coordinator: "Coordinator", evaluator: "Evaluator", management: "Management", storage: "Logistics", leadership: "HQ", proofreader: "Proofreader", reviewer: "Reviewer" };
 
@@ -15,15 +16,47 @@ function isOn(href, path, sp) {
   return path === p || path.startsWith(p + "/");
 }
 
-function Side({ session, open, onNav }) {
+const initials = n => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+const railMode = () => typeof window !== "undefined" && window.matchMedia("(min-width: 901px)").matches;
+
+// The navigation: a slim icon rail on wide screens (a bubble slides to the page you're on, names show on hover),
+// and a drawer with the names on small screens.
+function Side({ session, onNav }) {
   const path = usePathname(); const sp = useSearchParams();
+  const navRef = useRef(null); const [ind, setInd] = useState(null); const [ready, setReady] = useState(false);
+  const [pend, setPend] = useState(null); const [tip, setTip] = useState(null);
+  const groups = NAV[session.role] || [];
   async function signOut() { await fetch("/api/auth/logout", { method: "POST" }); window.location.href = "/login"; }
+  const place = useCallback(() => {
+    const nav = navRef.current; if (!nav) return;
+    const el = (pend && nav.querySelector(`a[data-href="${CSS.escape(pend)}"]`)) || nav.querySelector("a.on");
+    setInd(el ? { y: el.offsetTop, x: el.offsetLeft, w: el.offsetWidth, h: el.offsetHeight } : null);
+    // keep the page you're on in view when the list is taller than the screen
+    if (el && (el.offsetTop < nav.scrollTop || el.offsetTop + el.offsetHeight > nav.scrollTop + nav.clientHeight)) nav.scrollTo({ top: Math.max(0, el.offsetTop - nav.clientHeight / 2), behavior: "smooth" });
+  }, [pend]);
+  useLayoutEffect(() => { place(); }, [place, path, sp]);
+  useEffect(() => { setPend(null); }, [path, sp]);
+  useEffect(() => { if (ind && !ready) { const t = requestAnimationFrame(() => setReady(true)); return () => cancelAnimationFrame(t); } }, [ind, ready]);
+  useEffect(() => { const r = () => place(); window.addEventListener("resize", r); return () => window.removeEventListener("resize", r); }, [place]);
+  const show = (label, sub) => e => { if (!railMode()) return; const r = e.currentTarget.getBoundingClientRect(); setTip({ label, sub, top: r.top + r.height / 2, left: r.right + 14, on: true }); };
+  const hide = () => setTip(t => t ? { ...t, on: false } : t);
+  const tipProps = (label, sub) => ({ onMouseEnter: show(label, sub), onFocus: show(label, sub), onMouseLeave: hide, onBlur: hide });
   return <aside className="side" aria-label="Main navigation">
-    <div className="logo"><b>NAE 2026</b><span>Evaluation System</span></div>
-    <nav className="nav">{(NAV[session.role] || []).map(([g, items]) => <div className="nav-group" key={g}><span className="gl">{g}</span>
-      {items.map(([href, label]) => <Link key={href} href={href} className={isOn(href, path, sp) ? "on" : ""} onClick={onNav}><span>{label}</span></Link>)}</div>)}</nav>
+    <div className="logo"><span className="mark" aria-hidden="true">N</span><span className="names"><b>NAE 2026</b><span>Evaluation System</span></span></div>
+    <nav className={`nav${ind ? " has-ind" : ""}`} ref={navRef} onScroll={hide}>
+      <span className={`rail-ind${ready ? " ready" : ""}`} aria-hidden="true" style={ind ? { transform: `translate(${ind.x}px, ${ind.y}px)`, width: ind.w, height: ind.h, opacity: 1 } : { opacity: 0 }} />
+      {groups.map(([g, items]) => <div className="nav-group" key={g}><span className="gl">{g}</span>
+        {items.map(([href, label]) => { const on = isOn(href, path, sp); return <Link key={href} href={href} data-href={href} className={on ? "on" : ""} aria-current={on ? "page" : undefined} aria-label={label}
+          onClick={() => { setPend(href); hide(); onNav(); }} {...tipProps(label, g)}><NavIcon name={iconFor(href)} /><span className="nl">{label}</span></Link>; })}</div>)}
+    </nav>
     <div className="grow" />
-    <div className="me"><div className="who"><b>{session.name}</b><span>{ROLE_LABEL[session.role]}</span></div><div className="stack s4" style={{ alignItems: "flex-end" }}><Link href="/account" onClick={onNav} style={{ fontSize: 12, color: "var(--ink3)" }}>Account</Link><a onClick={signOut} role="button" tabIndex={0}>Sign out</a></div></div>
+    <div className="me">
+      <Link href="/account" className="me-av" aria-label={`Account: ${session.name}`} onClick={() => { hide(); onNav(); }} {...tipProps(session.name, ROLE_LABEL[session.role])}>{initials(session.name)}</Link>
+      <div className="who"><b>{session.name}</b><span>{ROLE_LABEL[session.role]}</span></div>
+      <div className="stack s4 me-links" style={{ alignItems: "flex-end" }}><Link href="/account" onClick={onNav} style={{ fontSize: 12, color: "var(--ink3)" }}>Account</Link><a onClick={signOut} role="button" tabIndex={0}>Sign out</a></div>
+      <button type="button" className="me-out" aria-label="Sign out" onClick={signOut} {...tipProps("Sign out")}><NavIcon name="signout" size={18} /></button>
+    </div>
+    {tip && <div className={`rail-tip${tip.on ? " on" : ""}`} style={{ top: tip.top, left: tip.left }} role="tooltip"><b>{tip.label}</b>{tip.sub && <span>{tip.sub}</span>}</div>}
   </aside>;
 }
 
@@ -75,16 +108,22 @@ function Top({ session, onMenu }) {
 
 export default function Shell({ session, children }) {
   const [open, setOpen] = useState(false);
-  const path = usePathname(); const router = useRouter();
+  const path = usePathname(); const router = useRouter(); const mainRef = useRef(null); const first = useRef(true);
   useEffect(() => { setOpen(false); }, [path]);
+  // a soft fade as each page comes in (no remount, so pages keep their state)
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    const el = mainRef.current; if (!el?.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "cubic-bezier(.2,.7,.2,1)" });
+  }, [path]);
   // a temporary password must be changed before using the system
   useEffect(() => { if (session.mcp && path !== "/account") router.replace("/account"); }, [session.mcp, path]); // eslint-disable-line
   return <MetaProvider><ToastProvider>
     <div className={`app${open ? " nav-open" : ""}`} onClick={e => { if (open && e.target.classList?.contains("app")) setOpen(false); }}>
-      <Side session={session} open={open} onNav={() => setOpen(false)} />
+      <Side session={session} onNav={() => setOpen(false)} />
       <div className="main">
         <Top session={session} onMenu={() => setOpen(o => !o)} />
-        <main className="content" id="main">
+        <main className="content" id="main" ref={mainRef}>
           {session.viewAs && <div className="va-bar">Viewing the system as <b>{session.name}</b> ({ROLE_LABEL[session.role]}). Read only: nothing can be changed. Signed in as {session.viewAs.byName}.</div>}
           {session.mcp && path !== "/account" && <Banner tone="warn" title="Please set your own password" action={<Btn sm href="/account">Change password</Btn>}>You signed in with a temporary password.</Banner>}
           {children}

@@ -1,7 +1,7 @@
 import { questionsOf, normAnswers, missingAnswer } from "@/lib/questions";
 import { route, body, bad, forbidden } from "@/lib/api";
 import { db, q } from "@/lib/db";
-import { loadStructure, roundOf, versionById } from "@/lib/structure";
+import { loadStructure, roundOf, versionById, variantsOf } from "@/lib/structure";
 import { weightedTotal, recompute, validateScores, pinnedVersion } from "@/lib/scoring";
 import { audit } from "@/lib/audit";
 import { myEvaluatorId } from "@/lib/perms";
@@ -41,6 +41,7 @@ export const POST = route(["coordinator", "admin", "evaluator"], async ({ sessio
     q(db().from("nae_results").select("locked").eq("entry_id", e.id).eq("round_no", round.round_no).maybeSingle())
   ]);
   if (result?.locked) throw bad(session.role === "admin" ? "This result is locked. Unlock it first (with a reason)." : "This result is locked.");
+  if (variantsOf(S, e.pathway_code, e.sub_code).length && !e.rubric_variant) throw bad("Choose the type of submission first (for example Written or Recital): it decides the rubric.");
   const pin = await pinnedVersion(S, e, round.round_no);
   if (!pin) throw bad("This subpathway has no published rubric.");
   const version = versionById(S, pin.version_id).version; const qs = questionsOf(version);

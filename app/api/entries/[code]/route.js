@@ -67,7 +67,7 @@ export const GET = route("*", async ({ session, params, url }) => {
   const lg = logistics ? { ...logistics, where: logistics.loc ? `${logistics.loc.label}` : logistics.location || null, wall: wall ? `${wall.section?.name} · ${wall.name}` : null } : null;
   return {
     access,
-    entry: { ...e, raw: undefined, search_text: undefined, pathway: S.P[e.pathway_code]?.name, sub: sub?.name, is_physical: !!sub?.is_physical, coordinator: accName(e.coordinator_id), mgmt_viewed_name: accName(e.mgmt_viewed_by), not_visible_name: accName(e.not_visible_by) },
+    entry: { ...e, raw: undefined, search_text: undefined, pathway: S.P[e.pathway_code]?.name, sub: sub?.name, is_physical: !!sub?.is_physical, variants: (sub?.variants || []).filter(v => v && v.key).map(v => ({ key: v.key, label: v.label, label_ar: v.label_ar })), coordinator: accName(e.coordinator_id), mgmt_viewed_name: accName(e.mgmt_viewed_by), not_visible_name: accName(e.not_visible_by) },
     students: session.role === "evaluator" ? students.map(s => ({ position: s.position, grade: s.grade, gender: s.gender, nationality: s.nationality })) : students,
     cycle: isCompetition(S, e.pathway_code) && session.role !== "evaluator" ? { ...cycleOf([...students.map(s => s.grade), e.grades_text], e.cycle_choice), cycles: CYCLES } : null,
     files: files.map(fileView), rounds, logistics: lg, photos: showStaff ? await q(db().from("nae_photo_files").select("drive_id, name").eq("entry_id", e.id).order("name")) : [], sessions: links.map(l => l.session).filter(Boolean), history, scoreHistory: scoreHist,

@@ -14,6 +14,7 @@ import { answersOf, answerOf, qLabel } from "@/lib/questions";
 import ChoicePick from "@/components/ChoicePick";
 import DisplayPick from "@/components/DisplayPick";
 import CanEvaluate, { WithCoordinator } from "@/components/CanEvaluate";
+import VariantPick from "@/components/VariantPick";
 
 const qsOf = e => e?.rubric?.questions || [];
 const passesRule = (rule, t, g, idn) => { if (t == null) return null; if (rule?.min_score != null && t < Number(rule.min_score)) return false; if (rule?.grades?.length && !rule.grades.includes(g)) return false; if (rule?.identityPass && idn !== true) return false; return true; };
@@ -164,6 +165,9 @@ export default function Session({ params }) {
   // online artworks: "Can this artwork be evaluated?" comes first; the sheet opens on Yes (or once scoring started)
   const askFirst = !!e && !e.physical && !!e.rubric && !nvHere && editable && open_.length > 0;
   const gated = askFirst && !canEv[e.code] && !e.scores.length && !hasDraft(e.code);
+  // poetry: Written or Recital is chosen before the sheet opens (it decides the rubric)
+  const varNeeded = !!e?.variants?.length && !e.variant;
+  const hideSheet = gated || varNeeded;
   const resultText = !res ? null : e.review?.status === "open" ? `With management: ${e.review.reason}` : res.complete ? (e.review ? `Decided by management (${e.review.status})` : res.passed ? `Complete · passes Round ${s.round_no}` : `Complete · does not pass Round ${s.round_no}`) : `Provisional: ${res.scored} of ${res.needed} scores${e.min ? ` (needs at least ${e.min})` : ""}`;
   const statusLabel = { live: "In progress", done: "Done", planned: "Planned", cancelled: "Cancelled" }[s.status];
   return <>
@@ -196,7 +200,8 @@ export default function Session({ params }) {
         <section className={`card score-card${ar ? " is-ar" : ""}`} dir={ar ? "rtl" : "ltr"} lang={ar ? "ar" : "en"} style={ar ? { fontFamily: AR_FONT } : undefined}>
           <div className="card-h"><div className="tt"><h3>{T.scores}</h3><span className="sub">{T.rubric} <span dir="ltr">{e.rubric?.code} v{e.rubric?.version}</span> · {T.each}</span></div><LangToggle lang={lang} onChange={setLang} both={false} /></div>
           {askFirst && <CanEvaluate code={e.code} roundNo={s.round_no} sessionId={s.id} T={T} ar={ar} value={!gated} onYes={() => setCanEv(c => ({ ...c, [e.code]: true }))} onDone={() => d.reload()} />}
-          {gated ? null : !e.rubric ? <Banner tone="warn" title={`No published Round ${s.round_no} rubric`} /> : <div className="tw"><table className="x-cmp sess-mx"><thead><tr><th>{T.criterion}</th>{team.map(t => <th key={t.id} title={t.name} className={canCol(t) && !saved(t.id) ? "mine" : ""}>{isEv && t.id === myEv ? "You" : t.name}{t.self && <span className="own">own login</span>}
+          {!gated && !nvHere && e.variants?.length > 0 && <VariantPick code={e.code} variants={e.variants} value={e.variant} ar={ar} disabled={!editable || e.scores.length > 0} onDone={() => d.reload()} />}
+          {hideSheet ? null : !e.rubric ? <Banner tone="warn" title={`No published Round ${s.round_no} rubric`} /> : <div className="tw"><table className="x-cmp sess-mx"><thead><tr><th>{T.criterion}</th>{team.map(t => <th key={t.id} title={t.name} className={canCol(t) && !saved(t.id) ? "mine" : ""}>{isEv && t.id === myEv ? "You" : t.name}{t.self && <span className="own">own login</span>}
               <span className="th-act">{saved(t.id) ? <Badge tone="ok">{T.saved}</Badge> : absent(t.id) ? <Badge>{T.absent}</Badge> : staff ? (abs[t.id] ? <button type="button" className="th-btn on" onClick={() => setAb(t.id, false)}>{T.undo}</button> : <button type="button" className="th-btn" onClick={() => setAb(t.id, true)}>{T.absent}</button>) : null}</span></th>)}</tr></thead><tbody>
             {crit.map(c => { const ct = critIn(c, lang); return <tr key={c.key}><td><div className="cl"><b>{ct.label} <span className="w">{c.weight}%</span></b>{ct.desc && <span className="d">{ct.desc}</span>}{ct.missing && ar && <span className="d">{T.noAr}</span>}</div></td>
               {team.map(t => <td key={t.id}>{absent(t.id) || abs[t.id] ? <span className="faint small">{T.absent}</span> : !canCol(t) && !saved(t.id) ? <span className="faint">–</span> : <input className="sc-in" inputMode="numeric" aria-label={`${t.name}, ${c.label}`} disabled={!canCol(t) || saved(t.id)} value={m[t.id]?.[c.key] ?? ""} onChange={x => setScore(t.id, c.key, x.target.value.replace(/\D/g, "").slice(0, 3))} />}</td>)}</tr>; })}
@@ -204,12 +209,12 @@ export default function Session({ params }) {
               {idn[t.id]?.[x.key] === true && x.options?.length > 0 && !(absent(t.id) || abs[t.id]) && (saved(t.id) ? <span className="small d-choice" dir="auto">{idn[t.id][`${x.key}_choice`] || "–"}</span> : canCol(t) && <ChoicePick compact q={x} ar={ar} value={idn[t.id][`${x.key}_choice`]} onChange={v => setId(t.id, `${x.key}_choice`, v)} />)}</td>)}</tr>)}
             <tr className="tot"><td>{T.total}</td>{team.map(t => <td key={t.id}>{saved(t.id) ? scoreOf(t.id).total : absent(t.id) || abs[t.id] ? "–" : crit.some(c => m[t.id]?.[c.key]) ? total(crit, m[t.id]) : "–"}</td>)}</tr>
           </tbody></table></div>}
-          {!gated && e.rubric && team.some(t => !(absent(t.id) || abs[t.id]) && (saved(t.id) || canCol(t))) && <div className="sc-cms"><b className="small">{T.comment}</b>
+          {!hideSheet && e.rubric && team.some(t => !(absent(t.id) || abs[t.id]) && (saved(t.id) || canCol(t))) && <div className="sc-cms"><b className="small">{T.comment}</b>
             {team.filter(t => !(absent(t.id) || abs[t.id]) && (saved(t.id) || canCol(t))).map(t => <div key={t.id} className="sc-cmr"><span className="small">{isEv && t.id === myEv ? "You" : t.name}</span>
               {saved(t.id) ? <span className="small" dir="auto">{scoreOf(t.id).comment || <span className="faint">–</span>}</span> : <textarea className="sc-cm" dir="auto" rows={1} disabled={!canCol(t)} value={cm[t.id] || ""} placeholder={T.commentPh} onChange={x => setCom(t.id, x.target.value)} aria-label={`${t.name}, ${T.comment}`} />}</div>)}
           </div>}
           {nvHere && <WithCoordinator nv={e.not_visible} coord={runs && s.mine} onOpen={isEv ? null : `/corrections?entry=${encodeURIComponent(e.code)}`} />}
-          {!gated && e.rubric && !nvHere && <div className="sc-ticks">
+          {!hideSheet && e.rubric && !nvHere && <div className="sc-ticks">
             {editable && open_.length > 0 && <Check label={T.toReview} checked={toRev} onChange={setRev} />}
             {!(editable && open_.length > 0) && team.some(t => saved(t.id) && scoreOf(t.id).to_review) && <span className="small" style={{ color: "var(--warn)" }}>Sent to management review</span>}
             {(runs || isEv) && <Check label={T.pod} checked={!!e.pod} onChange={setPod} />}
@@ -223,7 +228,7 @@ export default function Session({ params }) {
           {e.logistics && <div className="f3-crit" style={{ borderTop: "1px solid var(--rule)" }}><div className="lab"><b>{T.framing}</b><span>{T.framingQ}</span></div>
             <DisplayPick value={e.logistics} disabled={!runs} ar={ar} onSave={display} /></div>}
           {err && <Banner tone="bad" title={err} />}
-          {!gated && editable && open_.length > 0 && <div className="sheet-save">
+          {!hideSheet && editable && open_.length > 0 && <div className="sheet-save">
             <div className="stack s4" style={{ flex: 1, minWidth: 0 }}>
               {pv?.complete ? (pv.why.length ? <span className="small"><b>Team result {pv.team} · grade {pv.grade}</b> <span className="faint">· goes to review: {pv.why.join(", ")}</span></span> : <span className="small"><b>Team result {pv.team} · grade {pv.grade}</b> <span className="faint">· {pv.passes ? `passes Round ${s.round_no}` : `does not pass Round ${s.round_no}`}</span></span>) : null}
               {missingCols.length > 0 && <span className="small" style={{ color: "var(--warn)" }}>{T.needFill(missingCols.map(t => t.name).join(", "))}</span>}

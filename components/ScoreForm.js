@@ -1,6 +1,7 @@
 "use client";
 import DisplayPick from "@/components/DisplayPick";
 import CanEvaluate, { WithCoordinator } from "@/components/CanEvaluate";
+import VariantPick from "@/components/VariantPick";
 // Rubric scoring form. Used by evaluators in their queue and by admins correcting scores.
 import { useEffect, useMemo, useState } from "react";
 import { api, Btn, Banner, Badge, useToast, Modal, Field, Check } from "@/components/ui";
@@ -11,7 +12,7 @@ import ChoicePick from "@/components/ChoicePick";
 export const total = (criteria, s) => Math.ceil((criteria || []).reduce((a, c) => a + Number(s?.[c.key] || 0) * Number(c.weight || 0), 0) / 100 - 1e-9);
 export const gradeFor = (t, bands) => { const b = [...(bands || [{ grade: "A", min: 80 }, { grade: "B", min: 50 }, { grade: "C", min: 0 }])].sort((x, y) => y.min - x.min).find(x => t >= x.min); return b ? b.grade : ""; };
 
-export default function ScoreForm({ code, round, mine, evaluatorId, sessionId, onSaved, title, framing, pod, onPod, notVisible, physical }) {
+export default function ScoreForm({ code, round, mine, evaluatorId, sessionId, onSaved, title, framing, pod, onPod, notVisible, physical, variants, variant, onVariant }) {
   const toast = useToast();
   const crit = round?.rubric?.criteria || [];
   const [lang0, setLang] = useLang(round?.rubric?.version_id || round?.id);
@@ -47,7 +48,8 @@ export default function ScoreForm({ code, round, mine, evaluatorId, sessionId, o
     {lang !== "en" && !hasArabic(crit) && <p className="faint small">This rubric has no Arabic text yet, so the criteria show in English. The admin can add Arabic in the Rubric library.</p>}
     {err && <Banner tone="bad" title={err} />}
     {!physical && !done && <CanEvaluate code={code} roundNo={round.round_no} sessionId={sessionId} T={T} ar={ar} value={canEv} onYes={() => setCanEv(true)} onDone={r => onSaved && onSaved(false, r)} />}
-    {(physical || done || canEv) && <>
+    {(physical || done || canEv) && variants?.length > 0 && <VariantPick code={code} variants={variants} value={variant} ar={ar} disabled={done || !!mine} onDone={onVariant} />}
+    {(physical || done || canEv) && !(variants?.length > 0 && !variant) && <>
     <div className="stack" style={{ gap: 0 }}>
       {crit.map(c => <div key={c.key} className="f3-crit"><div className="lab"><CritText c={c} lang={lang} /></div>
         <input className={`sc-in${bad(c) ? " f3-err" : ""}`} inputMode="numeric" aria-label={`${c.label}, 0 to 100`} placeholder="0–100" disabled={done} value={s[c.key] ?? ""} onChange={e => setS({ ...s, [c.key]: e.target.value.replace(/[^0-9]/g, "").slice(0, 3) })} /></div>)}

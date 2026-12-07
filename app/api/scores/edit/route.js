@@ -8,12 +8,12 @@ import { audit } from "@/lib/audit";
 export const POST = route(["admin"], async ({ session, request }) => {
   const b = await body(request);
   const reason = String(b.reason || "").trim(); if (!reason) throw bad("Give a reason for the change.");
-  const s = await q(db().from("nae_scores").select("*, evaluator:nae_evaluators(name), round:nae_rounds(*), entry:nae_entries(id, code, pathway_code, sub_code)").eq("id", b.score_id).single());
+  const s = await q(db().from("nae_scores").select("*, evaluator:nae_evaluators(name), round:nae_rounds(*), entry:nae_entries(id, code, pathway_code, sub_code, rubric_variant)").eq("id", b.score_id).single());
   const res0 = await q(db().from("nae_results").select("locked").eq("entry_id", s.entry.id).eq("round_no", s.round.round_no).maybeSingle());
   if (res0?.locked) throw bad("This result is locked. Unlock it first (with a reason).");
   const S = await loadStructure();
   const hit = versionById(S, s.rubric_version_id);
-  const version = hit?.version || rubricFor(S, s.entry.pathway_code, s.entry.sub_code, s.round.round_no)?.published;
+  const version = hit?.version || rubricFor(S, s.entry.pathway_code, s.entry.sub_code, s.round.round_no, s.entry.rubric_variant)?.published;
   if (!version) throw bad("The rubric for this score can't be found.");
   const v = await validateScores(version.criteria, b.scores); if (v.error) throw bad(v.error);
   const total = weightedTotal(version.criteria, v.scores);
