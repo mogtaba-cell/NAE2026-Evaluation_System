@@ -23,8 +23,8 @@ export function useLang(depKey, hasEn = true, hasAr = true) {
 }
 
 // both=false: scoring screens offer English or Arabic only (side by side doesn't fit criteria with guidance).
-export function LangToggle({ lang, onChange, both = true }) {
-  return <div className="x-lang" role="group" aria-label="Language">{[["en", "English"], ["ar", "العربية"], ...(both ? [["both", "Both"]] : [])].map(([k, l]) => <button key={k} type="button" className={lang === k ? "on" : ""} aria-pressed={lang === k} onClick={() => onChange(k)} lang={k === "ar" ? "ar" : undefined}>{l}</button>)}</div>;
+export function LangToggle({ lang, onChange, both = true, bothLabel = "Both" }) {
+  return <div className="x-lang" role="group" aria-label="Language">{[["en", "English"], ["ar", "العربية"], ...(both ? [["both", bothLabel]] : [])].map(([k, l]) => <button key={k} type="button" className={lang === k ? "on" : ""} aria-pressed={lang === k} onClick={() => onChange(k)} lang={k === "ar" ? "ar" : undefined}>{l}</button>)}</div>;
 }
 
 export const hasArabic = criteria => (criteria || []).some(c => c.label_ar || c.description_ar);

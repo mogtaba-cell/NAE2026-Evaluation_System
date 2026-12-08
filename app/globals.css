@@ -1387,3 +1387,22 @@ h1,h2,h3{color:var(--deep)} h1{font-weight:800} h2,h3{font-weight:700}
   .side .nav a svg{transition:transform .2s ease}
 }
 @media (prefers-reduced-motion:reduce){.rail-ind.ready,.rail-tip{transition:none!important}}
+
+/* evaluator pages: English / Arabic switch, and right-to-left fixes for Arabic */
+.ui-sw{display:inline-flex;background:var(--wash);border:1px solid var(--rule);border-radius:999px;padding:3px;gap:2px;flex:none}
+.ui-sw button{border:0;background:none;height:30px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer;font-family:inherit}
+.ui-sw button[lang=ar]{font-family:"IBM Plex Sans Arabic",var(--sans)}
+.ui-sw button.on{background:var(--deep);color:#fff;box-shadow:var(--sh2)}
+.ui-sw button:focus-visible{outline:2px solid var(--deep);outline-offset:2px}
+.main.is-rtl .x-cmp th:first-child,.main.is-rtl .x-cmp td:first-child{text-align:right;padding-left:var(--s3);padding-right:0}
+.main.is-rtl .f3-mx td.lab{text-align:right}
+.main.is-rtl .search svg{left:auto;right:10px}
+.main.is-rtl .search .input{padding-left:12px;padding-right:32px}
+.main.is-rtl .select,.modal[dir=rtl] .select{padding-right:12px;padding-left:30px;background-position:left 10px center}
+.main.is-rtl .nav a .cnt{margin-left:0;margin-right:auto}
+.main.is-rtl .t td,.main.is-rtl .t th{text-align:right}
+.main.is-rtl .prog-bar+span{text-align:left!important}
+.main.is-rtl .code,.main.is-rtl .cd,.main.is-rtl .num{unicode-bidi:isolate}
+.main.is-rtl .sc-in{direction:ltr;text-align:center}
+.main.is-rtl .ph h1,.main.is-rtl h1,.main.is-rtl h2,.main.is-rtl h3{letter-spacing:0}
+@media (max-width:900px){.top .ui-sw button{padding:0 10px;height:28px;font-size:12px}}

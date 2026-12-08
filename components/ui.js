@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback, useRef, createContext, useContext } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
+import { useUi, AR_FONT } from "@/components/i18n";
 
 // ---------- data ----------
 // Pages show what they loaded last time at once and refresh it in the background (no "Loading" flash when you
@@ -61,7 +62,7 @@ const ToastCtx = createContext(() => {});
 export function ToastProvider({ children }) {
   const [list, setList] = useState([]);
   const push = useCallback((msg, kind = "") => { const id = Math.random(); setList(l => [...l, { id, msg, kind }]); setTimeout(() => setList(l => l.filter(x => x.id !== id)), kind === "err" ? 6000 : 3200); }, []);
-  return <ToastCtx.Provider value={push}>{children}<div className="toast-wrap" role="status">{list.map(t => <div key={t.id} className={`toast ${t.kind}`}>{t.msg}</div>)}</div></ToastCtx.Provider>;
+  return <ToastCtx.Provider value={push}>{children}<div className="toast-wrap" role="status">{list.map(t => <div key={t.id} className={`toast ${t.kind}`} dir="auto">{t.msg}</div>)}</div></ToastCtx.Provider>;
 }
 export const useToast = () => useContext(ToastCtx);
 
@@ -100,8 +101,9 @@ export function Banner({ tone = "", title, children, action }) {
 export function Empty({ title, children, action }) {
   return <div className="empty"><b className="strong">{title}</b>{children && <span className="small">{children}</span>}{action}</div>;
 }
-export function Loading({ error, text = "Loading…" }) {
-  return error ? <Banner tone="bad" title="Could not load this page">{error}</Banner> : <div className="loading">{text}</div>;
+export function Loading({ error, text }) {
+  const { t } = useUi();
+  return error ? <Banner tone="bad" title={t.loadErr}>{error}</Banner> : <div className="loading">{text || t.loading}</div>;
 }
 export const initials = n => String(n || "?").replace(/^Dr\.\s*/, "").split(/\s+/).filter(w => !/^(al|bin)$/i.test(w)).map(w => w[0]).join("").slice(0, 2).toUpperCase();
 export function Av({ name, size = "" }) { const c = ["", "c2", "c3", "c4", "c5"][[...String(name || "")].reduce((a, x) => a + x.charCodeAt(0), 0) % 5]; return <span className={`av ${size} ${c}`} title={name}>{initials(name)}</span>; }
@@ -128,7 +130,7 @@ export function Pager({ page, per, count, onPage }) {
   return <div className="pager"><span>{from} to {to} of {count.toLocaleString("en-US")}</span><span className="row" style={{ gap: 6 }}><Btn sm title="Previous page" disabled={page === 0} onClick={() => onPage(page - 1)}>‹</Btn><Btn sm title="Next page" disabled={to >= count} onClick={() => onPage(page + 1)}>›</Btn></span></div>;
 }
 export function Modal({ open, title, sub, onClose, children, footer, wide }) {
-  const ref = useRef(null);
+  const ref = useRef(null); const ui = useUi();
   // Keep the latest onClose without re-running the effect: pages pass a new function on every render,
   // and re-running it on each keystroke used to pull the cursor out of the field being typed in.
   const closeRef = useRef(onClose); closeRef.current = onClose;
@@ -142,8 +144,8 @@ export function Modal({ open, title, sub, onClose, children, footer, wide }) {
   }, [open]);
   if (!open) return null;
   // Rendered on <body> so a sticky or blurred parent (like the top bar) can't trap the fixed-position overlay.
-  const node = <div className="scrim" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}><div className={`modal ${wide === "x" ? "w1100" : wide ? "w720" : ""}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref} style={{ outline: "none" }}>
-    <div className="mh"><div className="tt"><h2>{title}</h2>{sub && <p className="sub">{sub}</p>}</div><Btn v="ghost" title="Close" onClick={onClose}>×</Btn></div>
+  const node = <div className="scrim" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}><div className={`modal ${wide === "x" ? "w1100" : wide ? "w720" : ""}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref} style={ui.ar ? { outline: "none", fontFamily: AR_FONT } : { outline: "none" }} dir={ui.ar ? "rtl" : undefined} lang={ui.ar ? "ar" : undefined}>
+    <div className="mh"><div className="tt"><h2>{title}</h2>{sub && <p className="sub">{sub}</p>}</div><Btn v="ghost" title={ui.t.close} onClick={onClose}>×</Btn></div>
     <div className="mb">{children}</div>{footer && <div className="mf">{footer}</div>}</div></div>;
   return typeof document === "undefined" ? node : createPortal(node, document.body);
 }

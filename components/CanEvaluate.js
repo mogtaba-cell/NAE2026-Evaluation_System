@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { api, useToast, Btn, Banner, Modal, Field } from "@/components/ui";
+import { useUi } from "@/components/i18n";
 
 // The evaluation question (from Frontliners): can this artwork be evaluated from its files? "No" sends it to its
 // coordinator as a correction (file quality, or artwork that doesn't match its details); scoring pauses until the
@@ -11,8 +12,8 @@ const REASONS = [["file_quality", "Artwork file quality / clarity: the image, vi
 // mode "match" (physical evaluations): only the artwork mismatch check, not asked first and not blocking the scores.
 export default function CanEvaluate({ code, roundNo, sessionId, T, ar, onDone, value, onYes, disabled, mode }) {
   const match = mode === "match"; const [said, setSaid] = useState(false);
-  const toast = useToast(); const [ask, setAsk] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState(null);
-  async function send() { setBusy(true); setErr(null); try { const r = await api("/api/corrections", { body: { action: "open", source: "evaluation", code, round_no: roundNo, session_id: sessionId || null, reason: ask.reason, note: ask.note } }); toast(r.note); setAsk(null); onDone && onDone(r); } catch (e) { setErr(e.message); } setBusy(false); }
+  const toast = useToast(); const ui = useUi(); const [ask, setAsk] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState(null);
+  async function send() { setBusy(true); setErr(null); try { const r = await api("/api/corrections", { body: { action: "open", source: "evaluation", code, round_no: roundNo, session_id: sessionId || null, reason: ask.reason, note: ask.note } }); toast(ui.on ? ui.t.sentCoord : r.note); setAsk(null); onDone && onDone(r); } catch (e) { setErr(e.message); } setBusy(false); }
   return <>
     {match ? <div className="ce-q ok"><div className="stack s4" style={{ flex: 1, minWidth: 0 }}><b className="small">{T.matchQ}</b><span className="small faint">{T.matchHint}</span></div>
       <span className="f3-yn lg" role="group" aria-label={T.matchQ}><button type="button" disabled={disabled} className={said ? "on" : ""} onClick={() => setSaid(true)}>{T.yes}</button><button type="button" disabled={disabled} onClick={() => setAsk({ reason: "artwork_mismatch", note: "" })}>{T.no}</button></span></div>
@@ -31,5 +32,7 @@ export default function CanEvaluate({ code, roundNo, sessionId, T, ar, onDone, v
 }
 // shown instead of the scores while the artwork is with its coordinator
 export function WithCoordinator({ nv, coord, onOpen }) {
+  const ui = useUi();
+  if (ui.on) return <Banner tone="warn" title={ui.t.wcT}>{ui.t.wcB(nv?.note)}</Banner>;
   return <Banner tone="warn" title="With the coordinator for correction" action={onOpen ? <Btn sm href={onOpen}>Open the correction</Btn> : null}>{nv?.note ? `“${nv.note}”. ` : ""}Scoring is paused until {coord ? "you get" : "the coordinator gets"} the correct file or details from the school and {coord ? "send" : "sends"} it back. If the school doesn't respond, it is marked not scored.</Banner>;
 }

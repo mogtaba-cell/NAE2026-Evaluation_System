@@ -15,6 +15,7 @@ import ChoicePick from "@/components/ChoicePick";
 import DisplayPick from "@/components/DisplayPick";
 import CanEvaluate, { WithCoordinator } from "@/components/CanEvaluate";
 import VariantPick from "@/components/VariantPick";
+import { useUi } from "@/components/i18n";
 
 const qsOf = e => e?.rubric?.questions || [];
 const passesRule = (rule, t, g, idn) => { if (t == null) return null; if (rule?.min_score != null && t < Number(rule.min_score)) return false; if (rule?.grades?.length && !rule.grades.includes(g)) return false; if (rule?.identityPass && idn !== true) return false; return true; };
@@ -51,8 +52,9 @@ export default function Session({ params }) {
   const e = d.data?.entries.find(x => x.code === d.data.current);
   // keep the open artwork in the address, so a live refresh never switches to another one
   useEffect(() => { if (!cur && d.data?.current) router.replace(`/sessions/${id}?entry=${encodeURIComponent(d.data.current)}`, { scroll: false }); }, [cur, d.data?.current]); // eslint-disable-line
-  const [lang0, setLang] = useLang(id);
-  const lang = scoreLang(lang0), ar = lang === "ar", T = SL[lang];
+  const [lang0, setLang] = useLang(id); const ui = useUi(), U = ui.t;
+  // evaluators: the page language (top bar) decides; others choose here
+  const lang = ui.on ? ui.lang : scoreLang(lang0), ar = lang === "ar", T = SL[lang];
   const admin = meta?.data?.me?.role === "admin";
   // load the sheet when another artwork opens or a score gets saved; keep what's typed for the others
   const savedSig = e ? e.scores.map(x => `${x.evaluator_id}:${x.status}`).join("|") : "";
@@ -112,12 +114,12 @@ export default function Session({ params }) {
     const passQs = qs.filter(x => x.pass_yes);
     const identity = passQs.length ? passQs.every(x => answers.every(a => a[x.key] === true)) : null;
     const why = [];
-    if (rules.flag_near && Math.abs(teamScore - e.flagLine) <= rules.flag_margin) why.push(`it is within ${rules.flag_margin} points of the ${rules.flag_line === "A" ? "grade A line" : "pass mark"} (${e.flagLine})`);
+    if (rules.flag_near && Math.abs(teamScore - e.flagLine) <= rules.flag_margin) why.push(U.whyNear(rules.flag_margin, rules.flag_line, e.flagLine));
     const spread = totals.length > 1 ? Math.max(...totals) - Math.min(...totals) : 0;
-    if (rules.flag_spread && spread > rules.spread_limit) why.push(`the evaluators are ${spread} points apart`);
-    if (rules.flag_identity) qs.forEach(x => { const a = answers.map(y => y[x.key]); if (a.includes(true) && a.includes(false)) why.push(`the evaluators disagree on ${x.label.toLowerCase()}`); });
-    qs.filter(x => x.flag_choice && x.options?.length).forEach(x => { const c = new Set(answers.filter(y => y[x.key] === true).map(y => y[`${x.key}_choice`] || "")); if (c.size > 1) why.push(`the evaluators picked different ${x.label.toLowerCase()} options`); });
-    if (toRev || team.some(t => saved(t.id) && scoreOf(t.id).to_review)) why.push("it was sent to review");
+    if (rules.flag_spread && spread > rules.spread_limit) why.push(U.whySpread(spread));
+    if (rules.flag_identity) qs.forEach(x => { const a = answers.map(y => y[x.key]); if (a.includes(true) && a.includes(false)) why.push(U.whyIdn(qLabel(x, ui.ar))); });
+    qs.filter(x => x.flag_choice && x.options?.length).forEach(x => { const c = new Set(answers.filter(y => y[x.key] === true).map(y => y[`${x.key}_choice`] || "")); if (c.size > 1) why.push(U.whyChoice(qLabel(x, ui.ar))); });
+    if (toRev || team.some(t => saved(t.id) && scoreOf(t.id).to_review)) why.push(U.whyRev);
     return { complete: true, team: teamScore, grade: g, why, passes: passesRule({ ...rules.pass_rule, identityPass: passQs.length > 0 }, teamScore, g, identity) };
   }
   const inRoom = x => ["coordinator", "handed_over"].includes(x.logistics?.state);
@@ -168,11 +170,12 @@ export default function Session({ params }) {
   // poetry: Written or Recital is chosen before the sheet opens (it decides the rubric)
   const varNeeded = !!e?.variants?.length && !e.variant;
   const hideSheet = gated || varNeeded;
-  const resultText = !res ? null : e.review?.status === "open" ? `With management: ${e.review.reason}` : res.complete ? (e.review ? `Decided by management (${e.review.status})` : res.passed ? `Complete · passes Round ${s.round_no}` : `Complete · does not pass Round ${s.round_no}`) : `Provisional: ${res.scored} of ${res.needed} scores${e.min ? ` (needs at least ${e.min})` : ""}`;
-  const statusLabel = { live: "In progress", done: "Done", planned: "Planned", cancelled: "Cancelled" }[s.status];
+  const resultText = !res ? null : e.review?.status === "open" ? U.withMgmt(e.review.reason) : res.complete ? (e.review ? U.decidedMgmt(e.review.status) : res.passed ? U.passes(s.round_no) : U.fails(s.round_no)) : U.provisional(res.scored, res.needed, e.min);
+  const statusLabel = U.status[s.status];
+  const odT = x => ui.on ? U.overdue(Math.floor((Date.now() - Date.parse(`${x.session_date}T${hm(x.end_time) || "23:59"}:00+04:00`)) / 36e5)) : overdueText(x);
   return <>
-    <PageHead back={[isEv ? "My evaluations" : "Evaluations", "/sessions"]} title={s.title} sub={[s.session_date ? dshort(s.session_date) : null, timeText(s.start_time, s.end_time) || s.time_text, s.venue, s.coordinator ? `coordinator ${s.coordinator}` : null].filter(Boolean).join(" · ")}
-      badges={<><Badge tone={s.status === "live" ? "info" : s.status === "done" ? "ok" : s.status === "cancelled" ? "bad" : ""}>{statusLabel}</Badge>{isOverdue(s) && <Badge tone="bad">{overdueText(s)}</Badge>}</>}
+    <PageHead back={[isEv ? U.myEvals : "Evaluations", "/sessions"]} title={s.title} sub={[s.session_date ? (ui.on ? U.date(s.session_date) : dshort(s.session_date)) : null, (ui.on ? U.time(s.start_time, s.end_time) : timeText(s.start_time, s.end_time)) || s.time_text, s.venue, s.coordinator ? U.coordinatorIs(s.coordinator) : null].filter(Boolean).join(" · ")}
+      badges={<><Badge tone={s.status === "live" ? "info" : s.status === "done" ? "ok" : s.status === "cancelled" ? "bad" : ""}>{statusLabel}</Badge>{isOverdue(s) && <Badge tone="bad">{odT(s)}</Badge>}</>}
       actions={isEv ? null : <>
         {s.status === "planned" && <Btn v="primary" busy={busy === "start"} onClick={() => act("start")}>Start session</Btn>}
         {(["planned", "live"].includes(s.status) || (s.status === "done" && admin)) && <Btn onClick={() => setEdit({ status: s.status, title: s.title, session_date: s.session_date || "", start_time: hm(s.start_time), end_time: hm(s.end_time), venue_id: s.venue_id || "", evaluator_ids: team.map(t => t.id), self_ids: team.filter(t => t.self).map(t => t.id), remove: [], add_schools: [] })}>Edit</Btn>}
@@ -180,28 +183,28 @@ export default function Session({ params }) {
         {s.status === "live" && <Btn busy={busy === "finish"} onClick={() => act("finish")}>Finish session</Btn>}
         {s.status === "done" && admin && <Btn busy={busy === "reopen"} onClick={() => act("reopen")}>Reopen</Btn>}
         {physical && <Btn onClick={() => setBoard(true)}>Artworks board</Btn>}</>} />
-    <p className="small faint" style={{ marginTop: -8 }}>Team: {team.map(t => `${t.name}${t.self ? " (own login)" : ""}`).join(", ")}{isEv ? (team.find(t => t.id === myEv)?.self ? " · You type your own scores in your column." : " · Your coordinator types your scores; you can see the team's saved scores here.") : team.some(t => t.self) ? " · Evaluators marked “own login” type their own column." : ""}</p>
-    {s.status === "planned" && <Banner title="Start the session when the team is in the room">Scores can be entered once the session has started. You can still edit the team and the artworks, or cancel the session.</Banner>}
+    <p className="small faint" style={{ marginTop: -8 }}>{U.team}: {team.map(t => `${t.name}${t.self ? U.ownLoginP : ""}`).join(ui.ar ? "، " : ", ")}{isEv ? (team.find(t => t.id === myEv)?.self ? U.youType : U.coordTypes) : team.some(t => t.self) ? " · Evaluators marked “own login” type their own column." : ""}</p>
+    {s.status === "planned" && <Banner title={isEv ? U.plannedT : "Start the session when the team is in the room"}>{isEv ? U.plannedB : "Scores can be entered once the session has started. You can still edit the team and the artworks, or cancel the session."}</Banner>}
     {!isEv && physical && s.status !== "done" && s.status !== "cancelled" && <RoomStrip entries={entries} onOpen={() => setBoard(true)} />}
     <Modal open={board} wide="x" title={`Artworks · ${s.title}`} sub="Logistics brings artworks in batches. Hand a batch back when it's scored and Logistics brings the next one." onClose={() => { setBoard(false); d.reload(); }} footer={<Btn onClick={() => { setBoard(false); d.reload(); }}>Close</Btn>}>
       {board && <SessionBoard sessionId={id} role={me?.role} compact onChanged={d.reload} />}
     </Modal>
-    {s.status === "done" && <Banner title="This session is finished">Artworks that weren't fully scored can go into another session (physical artworks are back in storage).{admin ? " As an admin you can still correct scores here." : ""}</Banner>}
+    {s.status === "done" && <Banner title={U.doneT}>{U.doneB}{admin ? " As an admin you can still correct scores here." : ""}</Banner>}
     <div className="f3-sc f3-sess">
-      <section className="card f3-queue"><div className="qh"><b>{shown.length} artworks</b><span className="small faint">{entries.filter(x => x.result?.complete).length} of {entries.length} fully scored</span></div>
-        {physical && <div style={{ padding: "8px 12px", borderBottom: "1px solid var(--rule)" }}><Seg value={filter} onChange={setOnly} items={[["room", `In the room ${roomN}`], ["all", `All ${entries.length}`]]} /></div>}
-        <div className="qb">{shown.map(x => <div key={x.code} role="button" tabIndex={0} className={`f3-qi${x.code === e?.code ? " on" : ""}`} onClick={() => go(x.code)} onKeyDown={k => k.key === "Enter" && go(x.code)}><div className="t tf"><b dir="auto">{x.title_en || x.title_ar || x.group_name || "Untitled"}</b><span className="cd">{x.code}</span>{isNew(x) && <span className="room-chip new">Just arrived</span>}{x.not_visible && <span className="room-chip new">With coordinator</span>}{x.pod && <span className="room-chip">POD</span>}{x.logistics && <span className={`room-chip${inRoom(x) ? " in" : ""}`}>{inRoom(x) ? `In the room${x.logistics.batch ? ` · batch ${x.logistics.batch}` : ""}` : x.logistics.state === "returning" ? "Handed back" : x.logistics.state === "missing" ? "Missing" : "On the shelf"}</span>}</div><span className="s">{x.result?.complete ? x.result.final ?? x.result.team : `${x.scores.filter(y => y.status !== "draft").length}/${team.length}`}{hasDraft(x.code) && !x.result?.complete ? " ·" : ""}</span></div>)}
-          {!shown.length && <p className="small faint" style={{ padding: 12 }}>{filter === "room" ? "No artworks in the room right now. Logistics brings the next batch." : "No artworks."}</p>}</div></section>
+      <section className="card f3-queue"><div className="qh"><b>{U.nArtworks(shown.length)}</b><span className="small faint">{U.fullyScored(entries.filter(x => x.result?.complete).length, entries.length)}</span></div>
+        {physical && <div style={{ padding: "8px 12px", borderBottom: "1px solid var(--rule)" }}><Seg value={filter} onChange={setOnly} items={[["room", U.inRoomN(roomN)], ["all", U.allN(entries.length)]]} /></div>}
+        <div className="qb">{shown.map(x => <div key={x.code} role="button" tabIndex={0} className={`f3-qi${x.code === e?.code ? " on" : ""}`} onClick={() => go(x.code)} onKeyDown={k => k.key === "Enter" && go(x.code)}><div className="t tf"><b dir="auto">{x.title_en || x.title_ar || x.group_name || U.untitled}</b><span className="cd">{x.code}</span>{isNew(x) && <span className="room-chip new">{U.justArrived}</span>}{x.not_visible && <span className="room-chip new">{U.withCoord}</span>}{x.pod && <span className="room-chip">{U.pod}</span>}{x.logistics && <span className={`room-chip${inRoom(x) ? " in" : ""}`}>{inRoom(x) ? U.inRoom(x.logistics.batch) : x.logistics.state === "returning" ? U.handedBack : x.logistics.state === "missing" ? U.missing : U.onShelf}</span>}</div><span className="s">{x.result?.complete ? x.result.final ?? x.result.team : `${x.scores.filter(y => y.status !== "draft").length}/${team.length}`}{hasDraft(x.code) && !x.result?.complete ? " ·" : ""}</span></div>)}
+          {!shown.length && <p className="small faint" style={{ padding: 12 }}>{filter === "room" ? U.noRoom : U.noArt}</p>}</div></section>
       {e ? <div className="stack sticky-view" style={{ gap: 12, minWidth: 0 }}>
-        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><span className="code" style={{ fontSize: 15, fontWeight: 600 }}>{e.code}</span><Badge>{e.sub}</Badge>{e.r1 && <Badge tone="ok">Round 1: {e.r1.final ?? e.r1.team} · {e.r1.grade}</Badge>}{e.logistics?.damaged && <Badge tone="warn">Damaged</Badge>}{e.logistics?.where && <Badge>{e.logistics.where}</Badge>}{d.data?.canEditDetails && <Btn sm onClick={() => setEditD(true)} style={{ marginLeft: "auto" }}>Edit details</Btn>}</div>
-        <FileViewer files={e.files || []} tall title={e.physical ? "Photos for reference; judge the artwork in the room" : "Artwork files"} />
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><span className="code" style={{ fontSize: 15, fontWeight: 600 }}>{e.code}</span><Badge>{U.name(e.sub)}</Badge>{e.r1 && <Badge tone="ok">{U.r1(e.r1.final ?? e.r1.team, e.r1.grade)}</Badge>}{e.logistics?.damaged && <Badge tone="warn">{U.damaged}</Badge>}{e.logistics?.where && <Badge>{e.logistics.where}</Badge>}{d.data?.canEditDetails && <Btn sm onClick={() => setEditD(true)} style={{ marginLeft: "auto" }}>Edit details</Btn>}</div>
+        <FileViewer files={e.files || []} tall title={e.physical ? U.photosRef : U.artFiles} />
       </div> : <Loading />}
       {e && <div className="stack" style={{ gap: 16, minWidth: 0 }}>
         <section className={`card score-card${ar ? " is-ar" : ""}`} dir={ar ? "rtl" : "ltr"} lang={ar ? "ar" : "en"} style={ar ? { fontFamily: AR_FONT } : undefined}>
-          <div className="card-h"><div className="tt"><h3>{T.scores}</h3><span className="sub">{T.rubric} <span dir="ltr">{e.rubric?.code} v{e.rubric?.version}</span> · {T.each}</span></div><LangToggle lang={lang} onChange={setLang} both={false} /></div>
+          <div className="card-h"><div className="tt"><h3>{T.scores}</h3><span className="sub">{T.rubric} <span dir="ltr">{e.rubric?.code} v{e.rubric?.version}</span> · {T.each}</span></div>{!ui.on && <LangToggle lang={lang} onChange={setLang} both={false} />}</div>
           {askFirst && <CanEvaluate code={e.code} roundNo={s.round_no} sessionId={s.id} T={T} ar={ar} value={!gated} onYes={() => setCanEv(c => ({ ...c, [e.code]: true }))} onDone={() => d.reload()} />}
           {!gated && !nvHere && e.variants?.length > 0 && <VariantPick code={e.code} variants={e.variants} value={e.variant} ar={ar} disabled={!editable || e.scores.length > 0} onDone={() => d.reload()} />}
-          {hideSheet ? null : !e.rubric ? <Banner tone="warn" title={`No published Round ${s.round_no} rubric`} /> : <div className="tw"><table className="x-cmp sess-mx"><thead><tr><th>{T.criterion}</th>{team.map(t => <th key={t.id} title={t.name} className={canCol(t) && !saved(t.id) ? "mine" : ""}>{isEv && t.id === myEv ? "You" : t.name}{t.self && <span className="own">own login</span>}
+          {hideSheet ? null : !e.rubric ? <Banner tone="warn" title={U.noRubric(s.round_no)} /> : <div className="tw"><table className="x-cmp sess-mx"><thead><tr><th>{T.criterion}</th>{team.map(t => <th key={t.id} title={t.name} className={canCol(t) && !saved(t.id) ? "mine" : ""}>{isEv && t.id === myEv ? U.you : t.name}{t.self && <span className="own">{U.ownLogin}</span>}
               <span className="th-act">{saved(t.id) ? <Badge tone="ok">{T.saved}</Badge> : absent(t.id) ? <Badge>{T.absent}</Badge> : staff ? (abs[t.id] ? <button type="button" className="th-btn on" onClick={() => setAb(t.id, false)}>{T.undo}</button> : <button type="button" className="th-btn" onClick={() => setAb(t.id, true)}>{T.absent}</button>) : null}</span></th>)}</tr></thead><tbody>
             {crit.map(c => { const ct = critIn(c, lang); return <tr key={c.key}><td><div className="cl"><b>{ct.label} <span className="w">{c.weight}%</span></b>{ct.desc && <span className="d">{ct.desc}</span>}{ct.missing && ar && <span className="d">{T.noAr}</span>}</div></td>
               {team.map(t => <td key={t.id}>{absent(t.id) || abs[t.id] ? <span className="faint small">{T.absent}</span> : !canCol(t) && !saved(t.id) ? <span className="faint">–</span> : <input className="sc-in" inputMode="numeric" aria-label={`${t.name}, ${c.label}`} disabled={!canCol(t) || saved(t.id)} value={m[t.id]?.[c.key] ?? ""} onChange={x => setScore(t.id, c.key, x.target.value.replace(/\D/g, "").slice(0, 3))} />}</td>)}</tr>; })}
@@ -210,13 +213,13 @@ export default function Session({ params }) {
             <tr className="tot"><td>{T.total}</td>{team.map(t => <td key={t.id}>{saved(t.id) ? scoreOf(t.id).total : absent(t.id) || abs[t.id] ? "–" : crit.some(c => m[t.id]?.[c.key]) ? total(crit, m[t.id]) : "–"}</td>)}</tr>
           </tbody></table></div>}
           {!hideSheet && e.rubric && team.some(t => !(absent(t.id) || abs[t.id]) && (saved(t.id) || canCol(t))) && <div className="sc-cms"><b className="small">{T.comment}</b>
-            {team.filter(t => !(absent(t.id) || abs[t.id]) && (saved(t.id) || canCol(t))).map(t => <div key={t.id} className="sc-cmr"><span className="small">{isEv && t.id === myEv ? "You" : t.name}</span>
+            {team.filter(t => !(absent(t.id) || abs[t.id]) && (saved(t.id) || canCol(t))).map(t => <div key={t.id} className="sc-cmr"><span className="small">{isEv && t.id === myEv ? U.you : t.name}</span>
               {saved(t.id) ? <span className="small" dir="auto">{scoreOf(t.id).comment || <span className="faint">–</span>}</span> : <textarea className="sc-cm" dir="auto" rows={1} disabled={!canCol(t)} value={cm[t.id] || ""} placeholder={T.commentPh} onChange={x => setCom(t.id, x.target.value)} aria-label={`${t.name}, ${T.comment}`} />}</div>)}
           </div>}
           {nvHere && <WithCoordinator nv={e.not_visible} coord={runs && s.mine} onOpen={isEv ? null : `/corrections?entry=${encodeURIComponent(e.code)}`} />}
           {!hideSheet && e.rubric && !nvHere && <div className="sc-ticks">
             {editable && open_.length > 0 && <Check label={T.toReview} checked={toRev} onChange={setRev} />}
-            {!(editable && open_.length > 0) && team.some(t => saved(t.id) && scoreOf(t.id).to_review) && <span className="small" style={{ color: "var(--warn)" }}>Sent to management review</span>}
+            {!(editable && open_.length > 0) && team.some(t => saved(t.id) && scoreOf(t.id).to_review) && <span className="small" style={{ color: "var(--warn)" }}>{U.sentReview}</span>}
             {(runs || isEv) && <Check label={T.pod} checked={!!e.pod} onChange={setPod} />}
             {e.physical && editable && open_.length > 0 && <CanEvaluate mode="match" code={e.code} roundNo={s.round_no} sessionId={s.id} T={T} ar={ar} onDone={() => d.reload()} />}
           </div>}
@@ -224,16 +227,16 @@ export default function Session({ params }) {
             <div className="row" style={{ gap: 8 }}><b className="small">{T.coordComment}</b><span className="sp" />{runs && cc === null && <Btn sm v="ghost" onClick={() => setCc(e.coordComment || "")}>{e.coordComment ? "Edit" : "Add"}</Btn>}</div>
             {cc !== null ? <><textarea className="textarea" rows={2} dir="auto" value={cc} onChange={x => setCc(x.target.value)} placeholder={T.coordCommentPh} /><div className="row" style={{ gap: 6, justifyContent: "flex-end" }}><Btn sm onClick={() => setCc(null)}>Cancel</Btn><Btn sm v="primary" busy={busy === "cc"} onClick={saveCc}>Save</Btn></div></> : e.coordComment ? <span className="small" dir="auto">{e.coordComment}</span> : null}
           </div>}
-          {res && <div className="x-tot"><div className="stack s4"><span className="s">{T.teamResult}</span><span className="v">{res.team != null ? res.final ?? res.team : "–"}</span></div><div className="stack s4"><span className="s">{T.grade}</span><span style={{ fontSize: 18, fontWeight: 600 }}>{res.team != null ? res.grade || gradeFor(res.team, bands) : "–"}</span></div><span className="s" dir="ltr" style={{ marginInlineStart: "auto", textAlign: "end" }}>{resultText}</span></div>}
+          {res && <div className="x-tot"><div className="stack s4"><span className="s">{T.teamResult}</span><span className="v">{res.team != null ? res.final ?? res.team : "–"}</span></div><div className="stack s4"><span className="s">{T.grade}</span><span style={{ fontSize: 18, fontWeight: 600 }}>{res.team != null ? res.grade || gradeFor(res.team, bands) : "–"}</span></div><span className="s" dir="auto" style={{ marginInlineStart: "auto", textAlign: "end" }}>{resultText}</span></div>}
           {e.logistics && <div className="f3-crit" style={{ borderTop: "1px solid var(--rule)" }}><div className="lab"><b>{T.framing}</b><span>{T.framingQ}</span></div>
             <DisplayPick value={e.logistics} disabled={!runs} ar={ar} onSave={display} /></div>}
           {err && <Banner tone="bad" title={err} />}
           {!hideSheet && editable && open_.length > 0 && <div className="sheet-save">
             <div className="stack s4" style={{ flex: 1, minWidth: 0 }}>
-              {pv?.complete ? (pv.why.length ? <span className="small"><b>Team result {pv.team} · grade {pv.grade}</b> <span className="faint">· goes to review: {pv.why.join(", ")}</span></span> : <span className="small"><b>Team result {pv.team} · grade {pv.grade}</b> <span className="faint">· {pv.passes ? `passes Round ${s.round_no}` : `does not pass Round ${s.round_no}`}</span></span>) : null}
+              {pv?.complete ? (pv.why.length ? <span className="small"><b>{U.teamRes(pv.team, pv.grade)}</b> <span className="faint">· {U.goesReview(pv.why.join(ui.ar ? "، " : ", "))}</span></span> : <span className="small"><b>{U.teamRes(pv.team, pv.grade)}</b> <span className="faint">· {pv.passes ? U.passRound(s.round_no) : U.failRound(s.round_no)}</span></span>) : null}
               {missingCols.length > 0 && <span className="small" style={{ color: "var(--warn)" }}>{T.needFill(missingCols.map(t => t.name).join(", "))}</span>}
             </div>
-            <Btn v="primary" busy={busy === "go"} disabled={!canSave} onClick={saveSheet} title="Saved scores are final; only an admin can correct them">{nextOpen() ? T.saveSheet : T.saveSheetLast}</Btn>
+            <Btn v="primary" busy={busy === "go"} disabled={!canSave} onClick={saveSheet} title={U.finalTitle}>{nextOpen() ? T.saveSheet : T.saveSheetLast}</Btn>
           </div>}
           {(!editable || !open_.length) && idx < entries.length - 1 && <div className="row" style={{ justifyContent: "flex-end" }}><Btn onClick={() => go((nextOpen() || entries[idx + 1]).code)}>{T.next}</Btn></div>}
         </section>
