@@ -9,7 +9,8 @@ import { useUi } from "@/components/i18n";
 
 export default function Queue() {
   const router = useRouter(); const sp = useSearchParams();
-  const qd = useApi("/api/queue"); const { t } = useUi();
+  const qd = useApi("/api/queue"); const { t, ar } = useUi();
+  const titleOf = i => (ar ? i.title_ar || i.title_en : i.title_en || i.title_ar) || t.untitled;
   const [filter, setFilter] = useState("todo");
   const items = qd.data?.items || [];
   // an entry can be in the queue for Round 1 and Round 2: items are picked by entry and round
@@ -43,7 +44,7 @@ export default function Queue() {
       <section className="card f3-queue">
         <div className="qh"><Seg value={filter} onChange={setFilter} items={[["todo", t.todo(items.length - done)], ["done", t.done(done)], ["all", t.all]]} /></div>
         <div className="qb">{list.length ? list.map(i => <div key={i.key} role="button" tabIndex={0} className={`f3-qi${i.key === key ? " on" : ""}`} onClick={() => openItem(i)} onKeyDown={e => e.key === "Enter" && openItem(i)}>
-          <div className="t tf"><b dir="auto">{i.title_en || i.title_ar || t.untitled}</b><span className="cd">{i.code}{qd.data.rounds.length > 1 || items.some(x => x.round_no === 2) ? <span style={{ fontFamily: "inherit" }}> · {t.round(i.round_no)}</span> : null}</span></div>
+          <div className="t tf"><b dir="auto">{titleOf(i)}</b><span className="cd">{i.code}{qd.data.rounds.length > 1 || items.some(x => x.round_no === 2) ? <span style={{ fontFamily: ar ? '"IBM Plex Sans Arabic", var(--sans)' : "var(--sans)" }}> · <bdi>{t.round(i.round_no)}</bdi></span> : null}</span></div>
           <span className="s">{i.myStatus === "submitted" ? i.myTotal : i.myStatus === "draft" ? t.draft : ""}</span></div>) : <p className="x-note" style={{ padding: 12 }}>{filter === "todo" ? t.allDone : t.nothingHere}</p>}</div>
       </section>
       <div className="stack sticky-view" style={{ gap: 12, minWidth: 0 }}>
