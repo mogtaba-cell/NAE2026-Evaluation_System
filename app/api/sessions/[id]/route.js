@@ -27,12 +27,14 @@ export const GET = route(["admin", "coordinator", "evaluator"], async ({ session
   const r = S.roundById[s.round_id];
   const links = await q(db().from("nae_session_entries").select("position, pulled, entry:nae_entries(*, school:nae_schools(name, esis))").eq("session_id", s.id).order("position"));
   const ids = links.map(l => l.entry.id);
-  const [scores, results, logistics, evs, reviews] = await Promise.all([
+  const [scores, results, logistics, evs, reviews, studs] = await Promise.all([
     ids.length ? q(db().from("nae_scores").select("*").eq("round_id", r.id).in("entry_id", ids)) : [],
     ids.length ? q(db().from("nae_results").select("*").in("entry_id", ids)) : [],
     ids.length ? q(db().from("nae_logistics").select("*, loc:nae_locations(room, shelf, label)").in("entry_id", ids)) : [],
     q(db().from("nae_evaluators").select("id, name, account_id").in("id", s.evaluator_ids || [])),
-    ids.length ? q(db().from("nae_reviews").select("entry_id, round_no, status, reason").eq("round_no", r.round_no).in("entry_id", ids)) : []
+    ids.length ? q(db().from("nae_reviews").select("entry_id, round_no, status, reason").eq("round_no", r.round_no).in("entry_id", ids)) : [],
+    // the students of each artwork: names and nationalities under "About the artwork", grades for the grade filter
+    ids.length ? q(db().from("nae_entry_students").select("entry_id, position, name_en, name_ar, grade, nationality").in("entry_id", ids).order("position")) : []
   ]);
   const evaluator = session.role === "evaluator";
   const comments = ids.length && !evaluator ? await q(db().from("nae_entry_comments").select("entry_id, comment, author_id, updated_at").eq("round_no", r.round_no).in("entry_id", ids)) : [];
@@ -64,6 +66,7 @@ export const GET = route(["admin", "coordinator", "evaluator"], async ({ session
       result: results.find(x => x.entry_id === e.id && x.round_no === r.round_no) || null,
       review: rv.find(x => x.status === "open") ? { status: "open", reason: rv.find(x => x.status === "open").reason } : rv[0] ? { status: rv[0].status } : null,
       logistics: lg ? { state: lg.state, batch: lg.batch_no, handed_at: lg.handed_at, where: lg.loc ? `${lg.loc.label}` : lg.location, needs_framing: lg.needs_framing, glass_framing: lg.glass_framing, display_option: lg.display_option, display_note: lg.display_note, size_class: lg.size_class, damaged: lg.damaged } : null,
+      students: studs.filter(x => x.entry_id === e.id).map(x => ({ name_en: x.name_en, name_ar: x.name_ar, grade: x.grade, nationality: x.nationality })),
       files: null
     });
   }

@@ -3,6 +3,7 @@
 // whole page for evaluators: menus, queue, evaluations, the scoring form, "About the artwork" and the file viewer.
 // Other roles always see English here (their pages aren't translated); the choice is remembered per browser.
 import { createContext, useContext, useEffect, useState } from "react";
+import { gradeAr } from "@/lib/grades";
 
 const KEY = "nae.ui", EVT = "nae-ui";
 export const AR_FONT = '"IBM Plex Sans Arabic", var(--sans)';
@@ -74,7 +75,8 @@ const en = {
   doneT: "This session is finished", doneB: "Artworks that weren't fully scored can go into another session (physical artworks are back in storage).",
   nArtworks: n => `${n} artworks`, fullyScored: (a, b) => `${a} of ${b} fully scored`, inRoomN: n => `In the room ${n}`, allN: n => `All ${n}`,
   justArrived: "Just arrived", withCoord: "With coordinator", pod: "POD", inRoom: b => `In the room${b ? ` · batch ${b}` : ""}`, handedBack: "Handed back", missing: "Missing", onShelf: "On the shelf",
-  noRoom: "No artworks in the room right now. Logistics brings the next batch.", noArt: "No artworks.", r1: (t, g) => `Round 1: ${t} · ${g}`, damaged: "Damaged",
+  noRoom: "No artworks in the room right now. Logistics brings the next batch.", noArt: "No artworks.",
+  gradeF: "Filter by grade", allGrades: n => `All grades (${n})`, gradeOpt: (g, n) => `${g} (${n})`, noGradeArt: "No artworks of this grade here.", studentsH: "Students", r1: (t, g) => `Round 1: ${t} · ${g}`, damaged: "Damaged",
   photosRef: "Photos for reference; judge the artwork in the room", artFiles: "Artwork files", noRubric: n => `No published Round ${n} rubric`, sentReview: "Sent to management review",
   withMgmt: r => `With management: ${r}`, decidedMgmt: s => `Decided by management (${s})`, passes: n => `Complete · passes Round ${n}`, fails: n => `Complete · does not pass Round ${n}`,
   provisional: (a, b, m) => `Provisional: ${a} of ${b} scores${m ? ` (needs at least ${m})` : ""}`,
@@ -125,7 +127,8 @@ const ar = {
   doneT: "انتهت هذه الجلسة", doneB: "الأعمال التي لم يكتمل تقييمها يمكن نقلها إلى جلسة أخرى (الأعمال الفعلية أُعيدت إلى المخزن).",
   nArtworks: n => `${n} عمل`, fullyScored: (a, b) => `اكتمل تقييم ${a} من ${b}`, inRoomN: n => `في القاعة ${n}`, allN: n => `الكل ${n}`,
   justArrived: "وصل الآن", withCoord: "لدى المنسق", pod: "أصحاب الهمم", inRoom: b => `في القاعة${b ? ` · الدفعة ${b}` : ""}`, handedBack: "أُعيد", missing: "مفقود", onShelf: "على الرف",
-  noRoom: "لا توجد أعمال في القاعة الآن. يُحضر فريق الخدمات اللوجستية الدفعة التالية.", noArt: "لا توجد أعمال.", r1: (t, g) => `الجولة 1: ${t} · ${g}`, damaged: "متضرر",
+  noRoom: "لا توجد أعمال في القاعة الآن. يُحضر فريق الخدمات اللوجستية الدفعة التالية.", noArt: "لا توجد أعمال.",
+  gradeF: "تصفية حسب الصف", allGrades: n => `كل الصفوف (${n})`, gradeOpt: (g, n) => `${gradeAr(g)} (${n})`, noGradeArt: "لا توجد أعمال لهذا الصف هنا.", studentsH: "الطلاب", r1: (t, g) => `الجولة 1: ${t} · ${g}`, damaged: "متضرر",
   photosRef: "صور للاسترشاد؛ قيّم العمل في القاعة", artFiles: "ملفات العمل", noRubric: n => `لا توجد معايير منشورة للجولة ${n}`, sentReview: "أُرسل للمراجعة من الإدارة",
   withMgmt: r => `لدى الإدارة: ${r}`, decidedMgmt: s => `قررت الإدارة (${s})`, passes: n => `مكتمل · يتأهل من الجولة ${n}`, fails: n => `مكتمل · لا يتأهل من الجولة ${n}`,
   provisional: (a, b, m) => `مبدئي: ${a} من ${b} درجات${m ? ` (يلزم ${m} على الأقل)` : ""}`,

@@ -16,6 +16,7 @@ import DisplayPick from "@/components/DisplayPick";
 import CanEvaluate, { WithCoordinator } from "@/components/CanEvaluate";
 import VariantPick from "@/components/VariantPick";
 import { useUi } from "@/components/i18n";
+import { entryGrades, gradeSort } from "@/lib/grades";
 
 const qsOf = e => e?.rubric?.questions || [];
 const passesRule = (rule, t, g, idn) => { if (t == null) return null; if (rule?.min_score != null && t < Number(rule.min_score)) return false; if (rule?.grades?.length && !rule.grades.includes(g)) return false; if (rule?.identityPass && idn !== true) return false; return true; };
@@ -45,7 +46,7 @@ export default function Session({ params }) {
   const d = useApi(`/api/sessions/${id}${cur ? `?entry=${encodeURIComponent(cur)}` : ""}`, [], { live: 15000 });
   const [m, setM] = useState({}); const [idn, setIdn] = useState({}); const [toRev, setToRev] = useState(false); const [nv, setNv] = useState(null); const [cc, setCc] = useState(null); const [selfEdit, setSelfEdit] = useState(null); const [abs, setAbs] = useState({}); const [cm, setCm] = useState({}); const [busy, setBusy] = useState(null); const [err, setErr] = useState(null);
   const [finishAsk, setFinishAsk] = useState(null); const [editD, setEditD] = useState(false);
-  const [edit, setEdit] = useState(null); const [board, setBoard] = useState(false); const [only, setOnly] = useState(null); const [canEv, setCanEv] = useState({});
+  const [edit, setEdit] = useState(null); const [board, setBoard] = useState(false); const [only, setOnly] = useState(null); const [canEv, setCanEv] = useState({}); const [grade, setGrade] = useState("");
   // schools with artworks waiting for a session in this round, to add to the session while editing it
   const pools = useApi(edit && edit.status !== "done" ? "/api/sessions?pools=1" : null, [edit ? 1 : 0]);
   const me = meta?.data?.me;
@@ -128,9 +129,13 @@ export default function Session({ params }) {
   const filter = only ?? (physical && roomN > 0 && s.status === "live" ? "room" : "all");
   // in the room: in the order they arrived (batch 1 first), so a new batch is added at the bottom
   const arrived = x => `${String(x.logistics?.batch || 0).padStart(4, "0")}|${x.logistics?.handed_at || ""}|${String(x.position ?? 0).padStart(5, "0")}`;
-  const shown = filter === "room" ? entries.filter(inRoom).sort((a, b) => arrived(a).localeCompare(arrived(b))) : entries;
+  // filter by the students' grade (an artwork with students of several grades shows under each of them)
+  const gradeCount = entries.reduce((m, x) => { entryGrades(x).forEach(g => { m[g] = (m[g] || 0) + 1; }); return m; }, {});
+  const gradeOpts = Object.keys(gradeCount).sort(gradeSort);
+  const byGrade = x => !grade || entryGrades(x).includes(grade);
+  const shown = (filter === "room" ? entries.filter(inRoom).sort((a, b) => arrived(a).localeCompare(arrived(b))) : entries).filter(byGrade);
   const isNew = x => inRoom(x) && x.logistics?.handed_at && Date.now() - Date.parse(x.logistics.handed_at) < 3 * 60 * 1000;
-  const nextOpen = () => { const order = [...entries.filter(inRoom), ...entries]; return order.find(x => x.code !== e.code && !x.result?.complete && !(x.scores.filter(y => y.status !== "draft").length >= team.length)); };
+  const nextOpen = () => { const base = [...entries.filter(inRoom), ...entries]; const order = grade ? [...base.filter(byGrade), ...base] : base; return order.find(x => x.code !== e.code && !x.result?.complete && !(x.scores.filter(y => y.status !== "draft").length >= team.length)); };
   async function saveSheet() {
     setBusy("go"); setErr(null);
     try {
@@ -192,9 +197,13 @@ export default function Session({ params }) {
     {s.status === "done" && <Banner title={U.doneT}>{U.doneB}{admin ? " As an admin you can still correct scores here." : ""}</Banner>}
     <div className="f3-sc f3-sess">
       <section className="card f3-queue"><div className="qh"><b>{U.nArtworks(shown.length)}</b><span className="small faint">{U.fullyScored(entries.filter(x => x.result?.complete).length, entries.length)}</span></div>
-        {physical && <div style={{ padding: "8px 12px", borderBottom: "1px solid var(--rule)" }}><Seg value={filter} onChange={setOnly} items={[["room", U.inRoomN(roomN)], ["all", U.allN(entries.length)]]} /></div>}
+        {(physical || gradeOpts.length > 0) && <div className="stack s8" style={{ padding: "8px 12px", borderBottom: "1px solid var(--rule)" }}>
+          {physical && <Seg value={filter} onChange={setOnly} items={[["room", U.inRoomN(roomN)], ["all", U.allN(entries.length)]]} />}
+          {gradeOpts.length > 0 && <select className="select" value={grade} onChange={x => { const g = x.target.value; setGrade(g); const first = g && e && !entryGrades(e).includes(g) ? entries.find(y => entryGrades(y).includes(g) && (filter !== "room" || inRoom(y))) : null; if (first) go(first.code); }} aria-label={U.gradeF} title={U.gradeF}>
+            <option value="">{U.allGrades(entries.length)}</option>{gradeOpts.map(g => <option key={g} value={g}>{U.gradeOpt(g, gradeCount[g])}</option>)}</select>}
+        </div>}
         <div className="qb">{shown.map(x => <div key={x.code} role="button" tabIndex={0} className={`f3-qi${x.code === e?.code ? " on" : ""}`} onClick={() => go(x.code)} onKeyDown={k => k.key === "Enter" && go(x.code)}><div className="t tf"><b dir="auto">{(ui.ar ? x.title_ar || x.title_en : x.title_en || x.title_ar) || x.group_name || U.untitled}</b><span className="cd">{x.code}</span>{isNew(x) && <span className="room-chip new">{U.justArrived}</span>}{x.not_visible && <span className="room-chip new">{U.withCoord}</span>}{x.pod && <span className="room-chip">{U.pod}</span>}{x.logistics && <span className={`room-chip${inRoom(x) ? " in" : ""}`}>{inRoom(x) ? U.inRoom(x.logistics.batch) : x.logistics.state === "returning" ? U.handedBack : x.logistics.state === "missing" ? U.missing : U.onShelf}</span>}</div><span className="s">{x.result?.complete ? x.result.final ?? x.result.team : `${x.scores.filter(y => y.status !== "draft").length}/${team.length}`}{hasDraft(x.code) && !x.result?.complete ? " ·" : ""}</span></div>)}
-          {!shown.length && <p className="small faint" style={{ padding: 12 }}>{filter === "room" ? U.noRoom : U.noArt}</p>}</div></section>
+          {!shown.length && <p className="small faint" style={{ padding: 12 }}>{grade ? U.noGradeArt : filter === "room" ? U.noRoom : U.noArt}</p>}</div></section>
       {e ? <div className="stack sticky-view" style={{ gap: 12, minWidth: 0 }}>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><span className="code" style={{ fontSize: 15, fontWeight: 600 }}>{e.code}</span><Badge>{U.name(e.sub)}</Badge>{e.r1 && <Badge tone="ok">{U.r1(e.r1.final ?? e.r1.team, e.r1.grade)}</Badge>}{e.logistics?.damaged && <Badge tone="warn">{U.damaged}</Badge>}{e.logistics?.where && <Badge>{e.logistics.where}</Badge>}{d.data?.canEditDetails && <Btn sm onClick={() => setEditD(true)} style={{ marginLeft: "auto" }}>Edit details</Btn>}</div>
         <FileViewer files={e.files || []} tall title={e.physical ? U.photosRef : U.artFiles} />
@@ -240,7 +249,7 @@ export default function Session({ params }) {
           </div>}
           {(!editable || !open_.length) && idx < entries.length - 1 && <div className="row" style={{ justifyContent: "flex-end" }}><Btn onClick={() => go((nextOpen() || entries[idx + 1]).code)}>{T.next}</Btn></div>}
         </section>
-        <EntryAbout e={{ ...e, id: e.code, pathway: s.pathway }} compact onEdit={d.data?.canEditDetails ? () => setEditD(true) : null} />
+        <EntryAbout e={{ ...e, id: e.code, pathway: s.pathway }} compact students={e.students || []} showStudents noConsent onEdit={d.data?.canEditDetails ? () => setEditD(true) : null} />
       </div>}
     </div>
 
