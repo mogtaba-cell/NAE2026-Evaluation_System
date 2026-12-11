@@ -1,8 +1,9 @@
 import { readTimes } from "@/lib/sessiontime";
+export const maxDuration = 60;
 import { route, body, bad, forbidden } from "@/lib/api";
 import { db, q } from "@/lib/db";
 import { loadStructure, versionById, versionView, rubricFor, isPhysicalRound, variantsOf } from "@/lib/structure";
-import { pinnedVersion, scorePlan, recompute, ruleText, flagLine, passThreshold, DEFAULT_BANDS } from "@/lib/scoring";
+import { pinnedVersion, scorePlan, recompute, recomputeMany, ruleText, flagLine, passThreshold, DEFAULT_BANDS } from "@/lib/scoring";
 import { entryFiles } from "@/lib/files";
 import { fileView } from "@/lib/entryview";
 import { audit } from "@/lib/audit";
@@ -162,7 +163,7 @@ export const PATCH = route(["admin", "coordinator"], async ({ session, params, r
     // back (Logistics confirms receipt and the shelf)
     const left = (await q(db().from("nae_session_entries").select("entry_id").eq("session_id", s.id))).map(x => x.entry_id);
     await releaseFromSession(session, s, left, "session finished");
-    for (const x of open) await recompute(x.id, r.round_no, { S, quiet: true });
+    await recomputeMany(open.map(x => x.id), r.round_no, { S, quiet: true });
     await audit(session, `${s.title}: finished, artworks back to storage`, "session", s.id, [moved && `${moved} moved to ${target.title}`, forced && `ended by an admin with ${plural(open.length, "artwork", "artworks")} still open: ${String(b.reason).trim()}`].filter(Boolean).join(" · "));
     return { ok: true, note: moved ? `Session finished. ${plural(moved, "artwork", "artworks")} moved to ${target.title}.` : null };
   }
@@ -178,7 +179,7 @@ export const PATCH = route(["admin", "coordinator"], async ({ session, params, r
     if (s.status !== "planned") throw bad("Only a planned session can be cancelled.");
     await q(db().from("nae_sessions").update({ status: "cancelled" }).eq("id", s.id));
     await releaseFromSession(session, s, ids, "session cancelled");
-    for (const id of ids) await recompute(id, r.round_no, { S, quiet: true });
+    await recomputeMany(ids, r.round_no, { S, quiet: true });
     await audit(session, `${s.title}: cancelled`, "session", s.id, b.reason || "");
     return { ok: true };
   }
@@ -236,11 +237,11 @@ export const PATCH = route(["admin", "coordinator"], async ({ session, params, r
     if (Array.isArray(b.add_schools) && b.add_schools.length) {
       const pool = await sessionPool(S, r); const sch = new Set(b.add_schools);
       const add = pool.filter(x => sch.has(x.entry.school_id || "none"));
-      if (add.length) await q(db().from("nae_session_entries").insert(add.map((x, i) => ({ session_id: s.id, entry_id: x.entry_id, position: 1000 + i }))));
+      if (add.length) await q(db().from("nae_session_entries").insert(add.map((x, i) => ({ session_id: s.id, entry_id: x.entry_id, position: 1000 + i })))).catch(e => { throw /NAE_BUSY/.test(e.message) ? bad("Another coordinator just added some of these artworks to their session. Open Edit again to see what's still waiting.") : e; });
       if (add.length) await requestForSession(session, s, add.map(x => x.entry_id));
     }
     const now = (await q(db().from("nae_session_entries").select("entry_id").eq("session_id", s.id))).map(x => x.entry_id);
-    for (const id of new Set([...ids, ...now])) await recompute(id, r.round_no, { S, quiet: true });
+    await recomputeMany([...ids, ...now], r.round_no, { S, quiet: true });
     await audit(session, `${s.title}: edited`, "session", s.id, JSON.stringify({ ...patch, removed: b.remove?.length || 0, added_schools: b.add_schools?.length || 0 }));
     return { ok: true };
   }

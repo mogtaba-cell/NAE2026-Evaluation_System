@@ -1,4 +1,5 @@
 import { route, body, bad, forbidden } from "@/lib/api";
+export const maxDuration = 60;
 import { db, q, inChunks } from "@/lib/db";
 import { loadStructure, isPhysicalRound } from "@/lib/structure";
 import { applyMove } from "@/lib/movements";

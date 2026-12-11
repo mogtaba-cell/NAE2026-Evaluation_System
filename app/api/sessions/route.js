@@ -1,4 +1,5 @@
 import { after } from "next/server";
+export const maxDuration = 60;
 import { checkOverdueSoon } from "@/lib/overdue";
 import { readTimes } from "@/lib/sessiontime";
 import { venueFields } from "@/lib/venues";
@@ -8,7 +9,7 @@ import { loadStructure } from "@/lib/structure";
 import { sessionPool, sessionOrder, takeNext, selfIds } from "@/lib/sessions";
 import { myEvaluatorId } from "@/lib/perms";
 import { requestForSession } from "@/lib/movements";
-import { recompute } from "@/lib/scoring";
+import { recomputeMany } from "@/lib/scoring";
 import { audit } from "@/lib/audit";
 
 export const GET = route(["admin", "coordinator", "storage", "evaluator"], async ({ session, scope, url }) => {
@@ -70,31 +71,41 @@ export const POST = route(["admin", "coordinator"], async ({ session, request })
   }
   // entries: whole schools picked from the waiting pool (optionally only some subpathways), or given entries
   // checked against the same pool
-  const pool = await sessionPool(S, r);
-  let picked;
-  if (Number(b.count) > 0) {
-    // a number of artworks: optionally one subpathway set and one kind (physical / online), the coordinator's own first
-    const subs = Array.isArray(b.sub_codes) && b.sub_codes.length ? new Set(b.sub_codes) : null;
-    const cand = pool.filter(x => (!subs || subs.has(x.entry.sub_code)) && (b.kind === "physical" ? !x.online : b.kind === "online" ? x.online : true));
-    picked = takeNext(cand, Math.min(500, Number(b.count)), { coordinatorId, mineFirst: b.mine_first !== false });
-  } else if (Array.isArray(b.entry_ids) && b.entry_ids.length) {
-    const ok = new Set(pool.map(x => x.entry_id));
-    if (b.entry_ids.some(id => !ok.has(id))) throw bad("Some of those artworks are not waiting for a session.");
-    picked = pool.filter(x => b.entry_ids.includes(x.entry_id));
-  } else {
-    const schools = new Set(b.school_ids || []); if (!schools.size) throw bad("Pick at least one school.");
-    const subs = Array.isArray(b.sub_codes) && b.sub_codes.length ? new Set(b.sub_codes) : null;
-    picked = pool.filter(x => schools.has(x.entry.school_id || "none") && (!subs || subs.has(x.entry.sub_code)));
-  }
-  if (!picked.length) throw bad("No waiting artworks match. Check the schools and subpathways.");
+  // Pick and insert, then retry if another coordinator took some of the same artworks at the same moment (the
+  // database refuses an artwork already in another planned or live session of the round).
   const self = await selfIds(b.self_ids, team);
-  picked = sessionOrder(picked);
   const where = await venueFields(b.venue_id);
-  const count = (await q(db().from("nae_sessions").select("id").eq("round_id", r.id))).length;
-  const s = await q(db().from("nae_sessions").insert({ round_id: r.id, title: String(b.title || "").trim() || `${S.P[r.pathway_code].name} · Round ${r.round_no} · Session ${count + 1}`, session_date: b.session_date, ...times, ...where, coordinator_id: coordinatorId, self_ids: self, evaluator_ids: team }).select("*").single());
-  await q(db().from("nae_session_entries").insert(picked.map((x, i) => ({ session_id: s.id, entry_id: x.entry_id, position: i }))));
+  let s = null, picked = [];
+  for (let attempt = 1; ; attempt++) {
+    const pool = await sessionPool(S, r);
+    if (Number(b.count) > 0) {
+      // a number of artworks: optionally one subpathway set and one kind (physical / online), the coordinator's own first
+      const subs = Array.isArray(b.sub_codes) && b.sub_codes.length ? new Set(b.sub_codes) : null;
+      const cand = pool.filter(x => (!subs || subs.has(x.entry.sub_code)) && (b.kind === "physical" ? !x.online : b.kind === "online" ? x.online : true));
+      picked = takeNext(cand, Math.min(500, Number(b.count)), { coordinatorId, mineFirst: b.mine_first !== false });
+    } else if (Array.isArray(b.entry_ids) && b.entry_ids.length) {
+      const ok = new Set(pool.map(x => x.entry_id));
+      if (b.entry_ids.some(id => !ok.has(id))) throw bad("Some of those artworks are not waiting for a session (another coordinator may have just taken them). Reload and pick again.");
+      picked = pool.filter(x => b.entry_ids.includes(x.entry_id));
+    } else {
+      const schools = new Set(b.school_ids || []); if (!schools.size) throw bad("Pick at least one school.");
+      const subs = Array.isArray(b.sub_codes) && b.sub_codes.length ? new Set(b.sub_codes) : null;
+      picked = pool.filter(x => schools.has(x.entry.school_id || "none") && (!subs || subs.has(x.entry.sub_code)));
+    }
+    if (!picked.length) throw bad("No waiting artworks match. Check the schools and subpathways.");
+    picked = sessionOrder(picked);
+    const count = (await q(db().from("nae_sessions").select("id").eq("round_id", r.id))).length;
+    s = await q(db().from("nae_sessions").insert(({ round_id: r.id, title: String(b.title || "").trim() || `${S.P[r.pathway_code].name} · Round ${r.round_no} · Session ${count + 1}`, session_date: b.session_date, ...times, ...where, coordinator_id: coordinatorId, self_ids: self, evaluator_ids: team })).select("*").single());
+    try { await q(db().from("nae_session_entries").insert(picked.map((x, i) => ({ session_id: s.id, entry_id: x.entry_id, position: i })))); break; }
+    catch (e) {
+      await q(db().from("nae_sessions").delete().eq("id", s.id));
+      if (!/NAE_BUSY/.test(e.message)) throw e;
+      if (attempt >= 4 || Number(b.count) <= 0) throw bad("Another coordinator just took some of these artworks for their session. Reload and try again.");
+      await new Promise(res => setTimeout(res, 150 + Math.random() * 350));
+    }
+  }
   const requested = await requestForSession(session, s, picked.filter(x => !x.online).map(x => x.entry_id));
-  for (const x of picked) await recompute(x.entry_id, r.round_no, { S, quiet: true });
+  await recomputeMany(picked.map(x => x.entry_id), r.round_no, { S, quiet: true });
   await audit(session, `Created ${s.title}`, "session", s.id, `${picked.length} artworks${requested ? ` · ${requested} physical, on the Logistics session board` : ""}`);
   return { id: s.id, count: picked.length, physical: requested, online: picked.filter(x => x.online).length };
 });

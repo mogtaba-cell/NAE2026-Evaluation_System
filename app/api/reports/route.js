@@ -3,7 +3,6 @@ import { db, all, q, inChunks } from "@/lib/db";
 import { cycleOf, places, isCompetition, PLACE } from "@/lib/winners";
 import { loadStructure } from "@/lib/structure";
 import { audit } from "@/lib/audit";
-import * as XLSX from "xlsx";
 export const maxDuration = 60;
 
 const FIELDS = {
@@ -21,12 +20,17 @@ const FIELDS = {
 };
 const lgOf = e => Array.isArray(e.logistics) ? e.logistics[0] : e.logistics;
 const res = (e, n) => (e.results || []).find(r => r.round_no === n);
-function book(sheetName, rows, draft) {
-  const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.json_to_sheet(rows);
-  if (draft) XLSX.utils.sheet_add_aoa(ws, [["DRAFT · working data, not official results"]], { origin: { r: rows.length + 2, c: 0 } });
-  XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 30));
-  return XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+// One-sheet workbook: a header row from the rows' keys (in the order they first appear), then one row each.
+async function book(sheetName, rows, draft) {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet(sheetName.replace(/[\\/?*[\]:]/g, " ").slice(0, 30) || "Sheet1");
+  const keys = []; const seen = new Set();
+  for (const r of rows) for (const k of Object.keys(r)) if (!seen.has(k)) { seen.add(k); keys.push(k); }
+  if (keys.length) { ws.addRow(keys).font = { bold: true }; ws.views = [{ state: "frozen", ySplit: 1 }]; }
+  for (const r of rows) ws.addRow(keys.map(k => (r[k] === undefined ? null : r[k])));
+  if (draft) ws.getCell(rows.length + 3, 1).value = "DRAFT · working data, not official results";
+  keys.forEach((k, i) => { const w = Math.max(String(k).length, ...rows.slice(0, 300).map(r => String(r[k] ?? "").length)); ws.getColumn(i + 1).width = Math.min(60, Math.max(8, w + 2)); });
+  return Buffer.from(await wb.xlsx.writeBuffer());
 }
 export const GET = route(["admin", "management", "leadership"], async ({ session, url, scope }) => {
   const kind = url.searchParams.get("kind") || "entries"; const pathway = url.searchParams.get("pathway") || null; const official = url.searchParams.get("official") === "1";
@@ -68,7 +72,7 @@ export const GET = route(["admin", "management", "leadership"], async ({ session
     rows = st.map(s => ({ Student: s.name_en, Grade: s.grade, ESIS: s.esis, Entry: s.entry?.code, School: s.entry?.school?.name }));
     name = "Showcase consent";
   } else throw bad("Unknown report.");
-  const buf = book(name, rows, draft);
+  const buf = await book(name, rows, draft);
   await audit(session, `Exported ${name}${draft ? " (Draft)" : " (Official)"}`, "report", kind, `${rows.length} rows`);
   return new Response(buf, { headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-disposition": `attachment; filename="${name.replace(/[^A-Za-z0-9 ]/g, "")}${draft ? " DRAFT" : ""}.xlsx"` } });
 });

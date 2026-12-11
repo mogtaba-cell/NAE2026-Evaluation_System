@@ -1,3 +1,4 @@
+import { fileHeaders } from "@/lib/safefile";
 import { route } from "@/lib/api";
 import { driveGet, driveJson, driveMock } from "@/lib/drive";
 import { audit } from "@/lib/audit";
@@ -23,7 +24,7 @@ function plan(rangeHeader, size) {
   return { start, end, partial };
 }
 function respond({ body, size, p, type, name, download }) {
-  const h = new Headers({ "content-type": type || "application/octet-stream", "accept-ranges": "bytes", "cache-control": "private, max-age=600", "content-length": String(p.end - p.start + 1) });
+  const h = new Headers({ ...fileHeaders(type, name), "accept-ranges": "bytes", "cache-control": "private, max-age=600", "content-length": String(p.end - p.start + 1) });
   if (p.partial) h.set("content-range", `bytes ${p.start}-${p.end}/${size}`);
   if (download) h.set("content-disposition", `attachment; filename*=UTF-8''${encodeURIComponent(name)}`);
   return new Response(body, { status: p.partial ? 206 : 200, headers: h });

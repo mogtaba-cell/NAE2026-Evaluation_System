@@ -1,4 +1,5 @@
 import { route } from "@/lib/api";
+export const maxDuration = 60;
 import { db, all, inChunks, q } from "@/lib/db";
 import { loadStructure } from "@/lib/structure";
 import { cycleOf, places, isCompetition, CYCLES } from "@/lib/winners";

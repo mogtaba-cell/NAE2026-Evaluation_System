@@ -1,4 +1,5 @@
 import { route, body, bad } from "@/lib/api";
+export const maxDuration = 60;
 import { db, q, all } from "@/lib/db";
 import { hashPassword, tempPassword, ROLES } from "@/lib/auth";
 import { audit } from "@/lib/audit";

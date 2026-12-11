@@ -1,4 +1,5 @@
 import { coverThumbs } from "@/lib/covers";
+export const maxDuration = 60;
 import { route, forbidden } from "@/lib/api";
 import { db, qc, q } from "@/lib/db";
 import { scopeEntries, mySessionEntryIds } from "@/lib/perms";

@@ -1,3 +1,4 @@
+import { fileHeaders } from "@/lib/safefile";
 import { route } from "@/lib/api";
 import { thumbnail } from "@/lib/drive";
 import { fileAccess, mockSvg } from "@/lib/fileaccess";
@@ -9,5 +10,5 @@ export const GET = route("*", async ({ session, params, url }) => {
   const size = Math.min(3200, parseInt(url.searchParams.get("s")) || 1600);
   const r = await thumbnail(a.file.preview_drive_id && a.file.kind !== "video" ? a.file.preview_drive_id : a.driveId, size);
   if (!r) return new Response("No preview image yet.", { status: 404 });
-  return new Response(r.body, { headers: { "content-type": r.headers.get("content-type") || "image/jpeg", "cache-control": "private, max-age=3600" } });
+  return new Response(r.body, { headers: { ...fileHeaders(r.headers.get("content-type") || "image/jpeg", "thumbnail"), "cache-control": "private, max-age=3600" } });
 });

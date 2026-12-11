@@ -1,4 +1,5 @@
 import { questionsOf, normAnswers, missingAnswer } from "@/lib/questions";
+export const maxDuration = 60;
 import { route, body, bad, forbidden } from "@/lib/api";
 import { db, q } from "@/lib/db";
 import { loadStructure, roundOf, versionById, variantsOf } from "@/lib/structure";

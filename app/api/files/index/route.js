@@ -54,7 +54,7 @@ export const POST = route(["admin"], async ({ session, request }) => {
   } else run = await q(db().from("nae_sync_runs").select("*").eq("id", b.runId).single());
   try {
     const res = await indexStep(run);
-    const patch = res.done ? { status: "done", finished_at: new Date().toISOString(), summary: { ...(run.summary || {}), ...(res.summary || {}) } } : { state: res.state, summary: { ...(run.summary || {}), ...(res.summary || {}) } };
+    const patch = res.done ? { status: "done", finished_at: new Date().toISOString(), summary: { ...(run.summary || {}), ...(res.summary || {}) } } : { status: "running", state: res.state, summary: { ...(run.summary || {}), ...(res.summary || {}) } };
     run = await q(db().from("nae_sync_runs").update(patch).eq("id", run.id).select("*").single());
     return { run, done: !!res.done };
   } catch (e) {

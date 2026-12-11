@@ -1,3 +1,4 @@
+import { fileHeaders } from "@/lib/safefile";
 import { route, bad, forbidden } from "@/lib/api";
 import { db, q } from "@/lib/db";
 import { storeUpload, readPhoto } from "@/lib/photostore";
@@ -31,5 +32,5 @@ export const GET = route(["admin", "management", "coordinator", "storage", "lead
   const { h } = await load(session, url.searchParams.get("code"));
   if (!h.details?.file_path) throw bad("No file.");
   const buf = await readPhoto(h.details.file_path);
-  return new Response(buf, { headers: { "content-type": h.details.file_mime || "application/octet-stream", "content-disposition": `inline; filename="${encodeURIComponent(h.details.file_name || "file")}"`, "cache-control": "private, max-age=60" } });
+  return new Response(buf, { headers: { ...fileHeaders(h.details.file_mime, h.details.file_name),  "cache-control": "private, max-age=60" } });
 });

@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import { readFirstSheet } from "@/lib/sheet";
 import { api, useApi, useMeta, PageHead, Card, Table, Btn, Banner, Kpis, Prog, Loading, when, fmt } from "@/components/ui";
 
 const REQUIRED = ["referenceId", "Submission date", "ArtPathwayNameEn", "ArtSubPathwayNameEn", "School eSIS", "School Name English", "ArtLink"];
@@ -13,17 +14,17 @@ export default function Import() {
   async function read(f) {
     setErr(null); setRows(null); setRun(null); setFile(f);
     try {
-      const XLSX = await import("xlsx");
-      const wb = XLSX.read(await f.arrayBuffer(), { cellDates: true });
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      // Every column is read as the text shown in Excel (so a GroupName like "6-2" is not turned into a date);
-      // only the submission date is read as a real date, to sort and store it.
-      const raw = XLSX.utils.sheet_to_json(ws, { defval: null, raw: true });
+      // The file is read here in the browser. Every column comes as the text shown in Excel (so a GroupName like
+      // "6-2" is not turned into a date, and long numbers are written out in full); only the submission date is read
+      // as a real date, to sort and store it.
+      const { text, raw } = await readFirstSheet(f);
       // Excel sometimes turns text such as a group called "6-2" into a date (2 June). Undo that for text columns.
       const undoDate = v => { if (!(v instanceof Date)) return v; const d = new Date(v.getTime() + 12 * 3600e3); return `${d.getMonth() + 1}-${d.getDate()}`; };
-      const data = XLSX.utils.sheet_to_json(ws, { defval: null, raw: false }).map((r, i) => {
+      const data = text.map((r, i) => {
         const o = { ...r }; for (const k of ["GroupName", "ArtWorkTitleEn", "ArtWorkTitleAr"]) if (raw[i]?.[k] instanceof Date) o[k] = undoDate(raw[i][k]);
-        o["Submission date"] = raw[i]?.["Submission date"] ?? r["Submission date"]; return o;
+        // A date written as text ("2025-11-03 10:15:00", e.g. in a CSV) is read as local time here, like a real date cell.
+        const sd = raw[i]?.["Submission date"] ?? r["Submission date"]; const t = typeof sd === "string" ? dateKey(sd) : NaN;
+        o["Submission date"] = isFinite(t) ? new Date(t) : sd; return o;
       });
       if (!data.length) throw new Error("The first sheet is empty.");
       const miss = REQUIRED.filter(c => !(c in data[0]));
@@ -57,7 +58,7 @@ export default function Import() {
     {!run && <div className={`drop${drag ? " on" : ""}`} role="button" tabIndex={0} onClick={() => inp.current?.click()} onKeyDown={e => e.key === "Enter" && inp.current?.click()}
       onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={e => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files[0]; if (f) read(f); }}>
       <b className="strong">{file ? file.name : "Drop the export here, or click to choose"}</b><span className="small faint">The file is read in your browser and sent in batches of {CHUNK} rows.</span>
-      <input ref={inp} type="file" accept=".xlsx,.xls,.csv" hidden onChange={e => e.target.files[0] && read(e.target.files[0])} /></div>}
+      <input ref={inp} type="file" accept=".xlsx,.csv" hidden onChange={e => e.target.files[0] && read(e.target.files[0])} /></div>}
     {err && <Banner tone="bad" title="This file can't be imported">{err}</Banner>}
     {rows && !run && <Card title={`${fmt(rows.length)} rows ready`} sub="Sorted by submission date so artwork codes follow the order schools submitted." right={<Btn v="primary" onClick={start}>Import {fmt(rows.length)} rows</Btn>}>
       <Table cols={["Pathway", { h: "Rows", cls: "r" }]} rows={pw.map(([k, n]) => [k, <span key="n" className="num">{n}</span>])} />

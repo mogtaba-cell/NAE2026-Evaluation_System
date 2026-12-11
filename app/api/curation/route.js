@@ -1,4 +1,5 @@
 import { route, body, bad } from "@/lib/api";
+export const maxDuration = 60;
 import { db, q } from "@/lib/db";
 import { loadStructure } from "@/lib/structure";
 import { loadSelected, loadWalls } from "@/lib/curation";

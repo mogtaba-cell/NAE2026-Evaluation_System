@@ -1,4 +1,5 @@
 import { route } from "@/lib/api";
+export const maxDuration = 60;
 import { db, q, all, inChunks } from "@/lib/db";
 import { loadStructure } from "@/lib/structure";
 

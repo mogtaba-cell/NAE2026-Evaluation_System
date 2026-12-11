@@ -27,7 +27,7 @@ export default function RoundEditor({ r, p, onSaved }) {
       if (res.impact > 0 || res.flagsChanged) setImpact(res);
     } catch (e) { setErr(e.message); } setBusy(false);
   }
-  async function recompute() { setBusy(true); try { const x = await api(`/api/rounds/${r.id}`, { body: { action: "recompute", reason: rcReason } }); toast(x.note); setImpact(null); setRcReason(""); onSaved(); } catch (e) { toast(e.message, "err"); } setBusy(false); }
+  async function recompute() { setBusy(true); try { let x = { offset: 0, changed: 0 }; do { x = await api(`/api/rounds/${r.id}`, { body: { action: "recompute", reason: rcReason, offset: x.offset, changed: x.changed } }); if (x.more) toast(x.note); } while (x.more); toast(x.note); setImpact(null); setRcReason(""); onSaved(); } catch (e) { toast(e.message, "err"); } setBusy(false); }
   const num = (k, w = 90) => <input className="input num" style={{ width: w }} inputMode="numeric" value={f[k] ?? ""} onChange={e => set(k, e.target.value.replace(/\D/g, "").slice(0, 3))} />;
   return <Card title={`Round ${r.round_no}`} sub={r.round_no === 1 ? "Online, scored from the submitted files" : physicalSubs.length ? `Online, except physical subpathways (${physicalSubs.map(s => s.name).join(", ")}), which are scored in the room` : "Online (no subpathway is set to Physical)"} right={<Badge tone={r.status === "open" ? "info" : r.status === "closed" ? "ok" : ""}>{r.status}{r.locked ? " · locked" : ""}</Badge>}>
     {err && <Banner tone="bad" title={err} />}

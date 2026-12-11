@@ -1,4 +1,5 @@
 import { route, body, bad, forbidden } from "@/lib/api";
+export const maxDuration = 60;
 import { db, q, all, inChunks } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { loadStructure, ENTRY_COLS } from "@/lib/structure";

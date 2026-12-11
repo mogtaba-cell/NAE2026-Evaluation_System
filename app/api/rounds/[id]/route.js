@@ -2,7 +2,8 @@ import { route, body, bad } from "@/lib/api";
 import { db, q, all } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { loadStructure, roundPanel, isPhysicalRound, ENTRY_COLS } from "@/lib/structure";
-import { assignEntries, recompute, ruleProblem, passes } from "@/lib/scoring";
+import { assignEntries, recompute, recomputeMany, ruleProblem, passes } from "@/lib/scoring";
+export const maxDuration = 60;
 import { readinessData, roundReadiness } from "@/lib/readiness";
 
 const UNFINISHED = ["to_score", "in_progress", "review", "not_open"];
@@ -101,7 +102,7 @@ export const POST = route(["admin"], async ({ session, params, request }) => {
     for (const part of chunk(drop.map(a => a.id), 150)) await q(db().from("nae_assignments").delete().in("id", part));
     const n = await startEntries(S, r);
     const touched = [...new Set([...drop.map(a => a.entry_id), ...n.ids])];
-    for (const id of touched) await recompute(id, r.round_no, { S, quiet: true });
+    await recomputeMany(touched, r.round_no, { S, quiet: true }, { budgetMs: 45000 });   // the rest are recalculated when their scores are saved
     const short = n.short ? ` ${n.short} artwork${n.short === 1 ? " has" : "s have"} fewer evaluators than needed: add evaluators to the Round ${r.round_no} panel.` : "";
     await audit(session, `Rebalanced assignments for ${tag}`, "round", r.id, `${drop.length} removed, ${n.assigned} added`);
     return { ok: true, note: `Assignments updated: ${drop.length} removed, ${n.assigned} added.${short}` };
@@ -110,11 +111,14 @@ export const POST = route(["admin"], async ({ session, params, request }) => {
   if (b.action === "recompute") {
     // Apply changed rules or flags to results already decided (locked results are left alone).
     if (!reason) throw bad("Give a reason.");
-    const res = await all(() => db().from("nae_results").select("entry_id, passed").eq("round_id", r.id).eq("locked", false));
-    let changed = 0;
-    for (const x of res) { const n = await recompute(x.entry_id, r.round_no, { S, quiet: true }); if (n && n.passed !== x.passed) changed++; }
-    await audit(session, `Recalculated ${res.length} results (${tag})`, "round", r.id, `${changed} outcomes changed · ${reason}`);
-    return { ok: true, note: `${res.length} results recalculated, ${changed} outcome${changed === 1 ? "" : "s"} changed.` };
+    // in parts of up to ~45 seconds: the page calls again with the next offset until everything is done
+    const all_ = await all(() => db().from("nae_results").select("entry_id, passed").eq("round_id", r.id).eq("locked", false).order("entry_id"));
+    const from = Math.max(0, parseInt(b.offset) || 0), res = all_.slice(from);
+    const run = await recomputeMany(res.map(x => x.entry_id), r.round_no, { S, quiet: true }, { budgetMs: 45000 });
+    const changed = res.filter(x => run.results.has(x.entry_id) && run.results.get(x.entry_id) && run.results.get(x.entry_id).passed !== x.passed).length + (parseInt(b.changed) || 0);
+    const done = from + run.done, more = done < all_.length;
+    if (!more) await audit(session, `Recalculated ${all_.length} results (${tag})`, "round", r.id, `${changed} outcomes changed · ${reason}`);
+    return { ok: true, more, offset: done, changed, total: all_.length, note: more ? `${done} of ${all_.length} recalculated…` : `${all_.length} results recalculated, ${changed} outcome${changed === 1 ? "" : "s"} changed.` };
   }
 
   if (b.action === "unlock") {
