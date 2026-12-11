@@ -57,7 +57,7 @@ const en = {
   name: s => s || "", date: d => dateIn(d, false), time: (a, b) => a && b ? `${hm(a)} to ${hm(b)}` : a ? `from ${hm(a)}` : "",
   // shell
   system: "Evaluation System", account: "Account", signOut: "Sign out", menu: "Menu", role: { evaluator: "Evaluator" },
-  nav: { Scoring: "Scoring", "/queue": "My queue", "/sessions": "My evaluations" },
+  nav: { Scoring: "Scoring", "/dashboard": "My dashboard", "/queue": "My queue", "/sessions": "My evaluations" },
   tempPw: "Please set your own password", tempPwBody: "You signed in with a temporary password.", changePw: "Change password",
   loading: "Loading…", loadErr: "Could not load this page", close: "Close", untitled: "Untitled", you: "You", draft: "Draft", round: n => `Round ${n}`,
   // queue
@@ -112,7 +112,7 @@ const ar = {
   dir: "rtl",
   name: s => NAMES[s] || s || "", date: d => dateIn(d, true), time: (a, b) => a && b ? `${hm(a)} إلى ${hm(b)}` : a ? `من ${hm(a)}` : "",
   system: "نظام التقييم", account: "الحساب", signOut: "تسجيل الخروج", menu: "القائمة", role: { evaluator: "مُقيِّم" },
-  nav: { Scoring: "التقييم", "/queue": "قائمتي", "/sessions": "تقييماتي" },
+  nav: { Scoring: "التقييم", "/dashboard": "لوحة المتابعة", "/queue": "قائمتي", "/sessions": "تقييماتي" },
   tempPw: "يُرجى تعيين كلمة مرور خاصة بك", tempPwBody: "لقد سجّلت الدخول بكلمة مرور مؤقتة.", changePw: "تغيير كلمة المرور",
   loading: "جارٍ التحميل…", loadErr: "تعذّر تحميل هذه الصفحة", close: "إغلاق", untitled: "بدون عنوان", you: "أنت", draft: "مسودة", round: n => `الجولة ${n}`,
   queue: "قائمتي", queueSub: (p, n, c) => `${NAMES[p] || p} · الجولة ${n}${c ? `، تُغلق في ${c}` : ""}`, nothing: "لا توجد أعمال للتقييم حاليًا", nothingBody: "تظهر الأعمال هنا عند فتح جولة أنت مشارك فيها.",
